@@ -1,7 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'farmer_dashboard.dart';
+
 class NotificationPermissionScreen extends StatelessWidget {
   const NotificationPermissionScreen({super.key});
+
+  void _continueToDashboard(BuildContext context) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const FarmerDashboardScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +51,8 @@ class NotificationPermissionScreen extends StatelessWidget {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  key: const ValueKey('notification-enable'),
+                  onPressed: () => _continueToDashboard(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -56,11 +66,16 @@ class NotificationPermissionScreen extends StatelessWidget {
                     children: [
                       Icon(Icons.notifications_active_outlined, size: 19),
                       SizedBox(width: 9),
-                      Text(
-                        'Enable Notifications',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Enable Notifications',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -70,7 +85,8 @@ class NotificationPermissionScreen extends StatelessWidget {
               const SizedBox(height: 11),
               Center(
                 child: TextButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
+                  key: const ValueKey('notification-skip'),
+                  onPressed: () => _continueToDashboard(context),
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF5F6570),
                     textStyle: const TextStyle(

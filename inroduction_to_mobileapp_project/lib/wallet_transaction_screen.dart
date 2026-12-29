@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'investor_bottom_nav.dart';
 import 'investor_portfolio_dashboard.dart';
+import 'project_discovery_feed.dart';
+import 'profile_payout_settings.dart';
 import 'wallet_deposit_screen.dart';
 import 'wallet_withdrawal_screen.dart';
 
@@ -79,24 +81,27 @@ class WalletTransactionScreen extends StatelessWidget {
         selectedTab: InvestorNavTab.wallet,
         onSelected: (tab) {
           if (tab == InvestorNavTab.discover) {
-            Navigator.of(context).maybePop();
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const ProjectDiscoveryFeedScreen(),
+              ),
+            );
           } else if (tab == InvestorNavTab.portfolio) {
-            Navigator.of(context).push(
+            Navigator.of(context).pushReplacement(
               MaterialPageRoute<void>(
                 builder: (_) => const InvestorPortfolioDashboardScreen(),
               ),
             );
           } else if (tab == InvestorNavTab.profile) {
-            _showUnavailableMessage(context, 'Profile');
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ProfilePayoutSettingsScreen(),
+              ),
+            );
           }
         },
       ),
     );
-  }
-
-  static void _showUnavailableMessage(BuildContext context, String action) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$action is not available yet.')));
   }
 }
 

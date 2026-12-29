@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'project_discovery_feed.dart';
+import 'welcome.dart';
 
 void main() {
   runApp(const MyApp());
@@ -18,7 +18,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF075E4D)),
       ),
-      home: const ProjectDiscoveryFeedScreen(),
+      home: const WelcomeScreen(),
     );
   }
 }

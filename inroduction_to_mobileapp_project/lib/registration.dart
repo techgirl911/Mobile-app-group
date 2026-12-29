@@ -1,7 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'otp_verification.dart';
+
+enum RegistrationRole { investor, farmer }
+
 class RegistrationScreen extends StatefulWidget {
-  const RegistrationScreen({super.key});
+  const RegistrationScreen({super.key, this.role = RegistrationRole.investor});
+
+  final RegistrationRole role;
 
   @override
   State<RegistrationScreen> createState() => _RegistrationScreenState();
@@ -13,6 +19,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isInvestor = widget.role == RegistrationRole.investor;
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
       body: SafeArea(
@@ -38,15 +45,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                     ),
                   ),
                   const Spacer(),
-                  const Icon(
-                    Icons.trending_up,
+                  Icon(
+                    isInvestor ? Icons.trending_up : Icons.agriculture_outlined,
                     size: 16,
                     color: Color(0xFF0D715C),
                   ),
                   const SizedBox(width: 7),
-                  const Text(
-                    'Investor Account',
-                    style: TextStyle(
+                  Text(
+                    isInvestor ? 'Investor Account' : 'Farmer Account',
+                    style: const TextStyle(
                       color: Color(0xFF0D715C),
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -65,10 +72,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Sign up with your mobile number or email to start\n'
-                'investing in verified farms.',
-                style: TextStyle(
+              Text(
+                isInvestor
+                    ? 'Sign up with your mobile number or email to start\n'
+                          'investing in verified farms.'
+                    : 'Sign up with your mobile number or email to start\n'
+                          'raising capital for your farm.',
+                style: const TextStyle(
                   color: Color(0xFF5F6570),
                   fontSize: 15,
                   height: 1.35,
@@ -279,11 +289,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                           color: Color(0xFF0D715C),
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'At least 8 characters',
-                          style: TextStyle(
-                            color: Color(0xFF0D715C),
-                            fontSize: 12,
+                        Expanded(
+                          child: Text(
+                            'At least 8 characters',
+                            style: TextStyle(
+                              color: Color(0xFF0D715C),
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -297,11 +309,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                           color: Color(0xFF0D715C),
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'Includes a number and symbol',
-                          style: TextStyle(
-                            color: Color(0xFF0D715C),
-                            fontSize: 12,
+                        Expanded(
+                          child: Text(
+                            'Includes a number and symbol',
+                            style: TextStyle(
+                              color: Color(0xFF0D715C),
+                              fontSize: 12,
+                            ),
                           ),
                         ),
                       ],
@@ -314,7 +328,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  key: const ValueKey('registration-create-account'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const OtpVerificationScreen(),
+                      ),
+                    );
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'investment_selection.dart';
 import 'kyc_verification_status.dart';
 
 class ProjectDetailKycPendingScreen extends StatelessWidget {
@@ -487,8 +488,17 @@ class _InvestmentAction extends StatelessWidget {
             child: SizedBox(
               height: 48,
               child: ElevatedButton(
-                onPressed: null,
+                key: const ValueKey('project-detail-invest'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const InvestmentSelectionScreen(),
+                    ),
+                  );
+                },
                 style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF075E4D),
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: const Color(0xFFEFF1F2),
                   disabledForegroundColor: const Color(0xFF5F6570),
                   elevation: 0,
@@ -499,8 +509,6 @@ class _InvestmentAction extends StatelessWidget {
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.lock_outline, size: 17),
-                    SizedBox(width: 8),
                     Text(
                       'Invest Now',
                       style: TextStyle(

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'kyc_verification_status.dart';
+
 class FarmerKycScreen extends StatefulWidget {
   const FarmerKycScreen({super.key});
 
@@ -124,7 +126,14 @@ class _FarmerKycScreenState extends State<FarmerKycScreen> {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  key: const ValueKey('farmer-kyc-submit'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const KycVerificationStatusScreen(),
+                      ),
+                    );
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -284,7 +293,7 @@ class _DocumentCard extends StatelessWidget {
               onTap: onTap,
               child: Container(
                 width: double.infinity,
-                height: 104,
+                height: 108,
                 decoration: BoxDecoration(
                   color: const Color(0xFFFAFCFA),
                   borderRadius: BorderRadius.circular(12),

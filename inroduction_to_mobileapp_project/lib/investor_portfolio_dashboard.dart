@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'investor_bottom_nav.dart';
+import 'profile_payout_settings.dart';
+import 'project_discovery_feed.dart';
 import 'wallet_transaction_screen.dart';
 
 class InvestorPortfolioDashboardScreen extends StatelessWidget {
@@ -106,17 +108,23 @@ class InvestorPortfolioDashboardScreen extends StatelessWidget {
         selectedTab: InvestorNavTab.portfolio,
         onSelected: (tab) {
           if (tab == InvestorNavTab.discover) {
-            Navigator.of(context).maybePop();
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const ProjectDiscoveryFeedScreen(),
+              ),
+            );
           } else if (tab != InvestorNavTab.portfolio) {
             if (tab == InvestorNavTab.wallet) {
-              Navigator.of(context).push(
+              Navigator.of(context).pushReplacement(
                 MaterialPageRoute<void>(
                   builder: (_) => const WalletTransactionScreen(),
                 ),
               );
             } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('${tab.name} is not available yet.')),
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ProfilePayoutSettingsScreen(),
+                ),
               );
             }
           }

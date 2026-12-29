@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'notification_permission.dart';
+
 class KycVerificationStatusScreen extends StatelessWidget {
   const KycVerificationStatusScreen({super.key});
 
@@ -64,7 +66,14 @@ class KycVerificationStatusScreen extends StatelessWidget {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  key: const ValueKey('kyc-status-notifications'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const NotificationPermissionScreen(),
+                      ),
+                    );
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -73,16 +82,21 @@ class KycVerificationStatusScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(11),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.notifications_active_outlined, size: 19),
-                      SizedBox(width: 9),
-                      Text(
-                        'Continue to Notifications',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                      const Icon(Icons.notifications_active_outlined, size: 19),
+                      const SizedBox(width: 9),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Continue to Notifications',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -115,7 +129,7 @@ class _StatusCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: const Color(0xFFFFEEE4),
               borderRadius: BorderRadius.circular(20),
@@ -123,13 +137,13 @@ class _StatusCard extends StatelessWidget {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.schedule, size: 15, color: Color(0xFF984508)),
-                SizedBox(width: 7),
+                Icon(Icons.schedule, size: 14, color: Color(0xFF984508)),
+                SizedBox(width: 5),
                 Text(
                   'Verification Pending',
                   style: TextStyle(
                     color: Color(0xFF8B430A),
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'kyc_verification_status.dart';
+import 'project_discovery_feed.dart';
 
 class CreateProjectPitchScreen extends StatefulWidget {
   const CreateProjectPitchScreen({super.key, this.kycPending = false});
@@ -233,101 +234,92 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
               const SizedBox(height: 16),
               const _MediaCard(),
               const SizedBox(height: 32),
-              if (widget.kycPending)
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: OutlinedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Project draft saved.'),
-                              ),
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF17202D),
-                            side: const BorderSide(color: Color(0xFFDCE3E8)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        key: const ValueKey('create-pitch-save-draft'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const ProjectDiscoveryFeedScreen(),
                             ),
-                          ),
-                          child: const Text(
-                            'Save Draft',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF17202D),
+                          side: const BorderSide(color: Color(0xFFDCE3E8)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: null,
-                          style: ElevatedButton.styleFrom(
-                            disabledBackgroundColor: const Color(0xFFF0F2F2),
-                            disabledForegroundColor: const Color(0xFF5F6570),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.lock_outline, size: 16),
-                              SizedBox(width: 7),
-                              Text(
-                                'Publish',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
+                        child: const Text(
+                          'Save Draft',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Project pitch submission is not connected yet.',
-                          ),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF075E4D),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: const Text(
-                      'Submit Project Pitch',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        key: const ValueKey('create-pitch-publish'),
+                        onPressed: widget.kycPending
+                            ? null
+                            : () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Project publishing is unavailable '
+                                      'until the API is connected.',
+                                    ),
+                                  ),
+                                );
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF075E4D),
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: const Color(0xFFF0F2F2),
+                          disabledForegroundColor: const Color(0xFF5F6570),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (widget.kycPending) ...[
+                              const Icon(Icons.lock_outline, size: 16),
+                              const SizedBox(width: 7),
+                            ],
+                            const Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Publish',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -360,12 +352,14 @@ class _KycPendingWarning extends StatelessWidget {
                 color: Color(0xFFB42318),
               ),
               SizedBox(width: 10),
-              Text(
-                'KYC not yet validated',
-                style: TextStyle(
-                  color: Color(0xFFB42318),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  'KYC not yet validated',
+                  style: TextStyle(
+                    color: Color(0xFFB42318),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],

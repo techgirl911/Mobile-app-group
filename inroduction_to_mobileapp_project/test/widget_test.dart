@@ -17,6 +17,7 @@ import 'package:inroduction_to_mobileapp_project/project_detail_kyc_pending.dart
 import 'package:inroduction_to_mobileapp_project/investment_selection.dart';
 import 'package:inroduction_to_mobileapp_project/payment_checkout.dart';
 import 'package:inroduction_to_mobileapp_project/investor_portfolio_dashboard.dart';
+import 'package:inroduction_to_mobileapp_project/profile_payout_settings.dart';
 import 'package:inroduction_to_mobileapp_project/wallet_transaction_screen.dart';
 import 'package:inroduction_to_mobileapp_project/wallet_deposit_screen.dart';
 import 'package:inroduction_to_mobileapp_project/wallet_withdrawal_screen.dart';
@@ -24,8 +25,154 @@ import 'package:inroduction_to_mobileapp_project/admin/admin_kyc_review_queue.da
 import 'package:inroduction_to_mobileapp_project/admin/admin_project_approval_queue.dart';
 import 'package:inroduction_to_mobileapp_project/admin/admin_harvest_settlement_calculator.dart';
 import 'package:inroduction_to_mobileapp_project/admin/admin_payout_distribution_receipts.dart';
+import 'package:inroduction_to_mobileapp_project/admin/admin_console_sidebar.dart';
+import 'package:inroduction_to_mobileapp_project/welcome.dart';
+import 'package:inroduction_to_mobileapp_project/registration.dart';
+import 'package:inroduction_to_mobileapp_project/otp_verification.dart';
+import 'package:inroduction_to_mobileapp_project/farmer_kyc.dart';
+import 'package:inroduction_to_mobileapp_project/kyc_verification_status.dart';
+import 'package:inroduction_to_mobileapp_project/notification_permission.dart';
 
 void main() {
+  testWidgets('Onboarding opens investor registration and returns', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MyApp());
+
+    expect(find.text('Continue as Investor'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('welcome-continue')));
+    await tester.tap(find.byKey(const ValueKey('welcome-continue')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RegistrationScreen), findsOneWidget);
+    expect(find.text('Investor Account'), findsOneWidget);
+    expect(find.textContaining('investing in verified farms.'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('registration-create-account')),
+    );
+    await tester.tap(find.byKey(const ValueKey('registration-create-account')));
+    await tester.pumpAndSettle();
+    expect(find.byType(OtpVerificationScreen), findsOneWidget);
+    expect(find.text('Enter verification code'), findsOneWidget);
+    expect(find.text('Sent via SMS to +237 6 74 28 91 04'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('otp-to-kyc')));
+    await tester.tap(find.byKey(const ValueKey('otp-to-kyc')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerKycScreen), findsOneWidget);
+    expect(find.text('Verify your identity'), findsOneWidget);
+    expect(find.text('Submit for Review'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('farmer-kyc-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byType(KycVerificationStatusScreen), findsOneWidget);
+    expect(find.text('Verification Pending'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerKycScreen), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(OtpVerificationScreen), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('otp-back')));
+    await tester.tap(find.byKey(const ValueKey('otp-back')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RegistrationScreen), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+  });
+
+  testWidgets('Selecting farmer opens farmer registration and returns', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
+
+    await tester.tap(find.text('Farmer').first);
+    await tester.pump();
+    expect(find.text('Continue as Farmer'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('welcome-continue')));
+    await tester.tap(find.byKey(const ValueKey('welcome-continue')));
+    await tester.pumpAndSettle();
+
+    final registration = tester.widget<RegistrationScreen>(
+      find.byType(RegistrationScreen),
+    );
+    expect(registration.role, RegistrationRole.farmer);
+    expect(find.text('Farmer Account'), findsOneWidget);
+    expect(
+      find.textContaining('raising capital for your farm.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+  });
+
+  testWidgets('KYC status can skip notifications to reach farmer dashboard', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: KycVerificationStatusScreen()),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('kyc-status-notifications')),
+    );
+    await tester.tap(find.byKey(const ValueKey('kyc-status-notifications')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationPermissionScreen), findsOneWidget);
+    expect(find.text('Never miss a harvest update'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('notification-skip')));
+    await tester.tap(find.byKey(const ValueKey('notification-skip')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerDashboardScreen), findsOneWidget);
+    expect(find.byType(KycVerificationStatusScreen), findsNothing);
+  });
+
+  testWidgets('Enabling notifications continues to farmer dashboard', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: NotificationPermissionScreen()),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('notification-enable')),
+    );
+    await tester.tap(find.byKey(const ValueKey('notification-enable')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerDashboardScreen), findsOneWidget);
+    expect(find.byType(NotificationPermissionScreen), findsNothing);
+  });
+
   testWidgets('Farmer dashboard screen renders', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: FarmerDashboardScreen()));
     expect(find.text('Samuel Tabi'), findsOneWidget);
@@ -39,11 +186,121 @@ void main() {
     expect(find.text('KYC Pending'), findsOneWidget);
     expect(find.text('Save Draft'), findsOneWidget);
     expect(find.text('Publish'), findsOneWidget);
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('create-pitch-publish')),
+          )
+          .onPressed,
+      isNull,
+    );
     expect(find.text('Projected Investor ROI'), findsNothing);
     expect(find.text('Cassava'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerDashboardScreen), findsOneWidget);
+
+    await tester.tap(find.text('New Project Pitch'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateProjectPitchScreen), findsOneWidget);
     await tester.tap(find.text('Check KYC Status'));
     await tester.pumpAndSettle();
     expect(find.text('Verification Pending'), findsOneWidget);
+  });
+
+  testWidgets('Approved KYC hides warning and enables publish', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: FarmerDashboardScreen(kycPending: false)),
+    );
+    expect(find.text('KYC Verified'), findsOneWidget);
+
+    await tester.tap(find.text('New Project Pitch'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CreateProjectPitchScreen), findsOneWidget);
+    expect(find.text('KYC not yet validated'), findsNothing);
+    expect(find.text('KYC Pending'), findsNothing);
+    expect(find.text('Save Draft'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('create-pitch-publish')),
+    );
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('create-pitch-publish')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('create-pitch-publish')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Project publishing is unavailable until the API is connected.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Save Draft opens project discovery feed', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: CreateProjectPitchScreen(kycPending: true)),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('create-pitch-save-draft')),
+    );
+    await tester.tap(find.byKey(const ValueKey('create-pitch-save-draft')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
+    expect(find.text('Discover Farms'), findsOneWidget);
+  });
+
+  testWidgets('Farmer project detail opens pitch without KYC warning', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: FarmerDashboardScreen(kycPending: false)),
+    );
+
+    await tester.ensureVisible(find.text('Bafoussam Maize & Soy'));
+    await tester.tap(find.text('Bafoussam Maize & Soy'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FarmerProjectDetailScreen), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('farmer-project-new-pitch')),
+    );
+    await tester.tap(find.byKey(const ValueKey('farmer-project-new-pitch')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateProjectPitchScreen), findsOneWidget);
+    expect(find.text('KYC not yet validated'), findsNothing);
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('create-pitch-publish')),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('Admin KYC review queue filters and inspects applications', (
@@ -121,6 +378,85 @@ void main() {
     await tester.tap(find.text('KYC Queue'));
     await tester.pumpAndSettle();
     expect(find.byType(AdminKycReviewQueueScreen), findsOneWidget);
+  });
+
+  testWidgets('Admin KYC sidebar opens the project approval queue', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1040);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: AdminKycReviewQueueScreen()),
+    );
+
+    await tester.tap(find.text('Project Approvals'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminProjectApprovalQueueScreen), findsOneWidget);
+    expect(find.text('Admin Project Approval Queue'), findsOneWidget);
+  });
+
+  testWidgets('Admin sidebar routes all sections from every admin page', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final destinations =
+        <
+          ({
+            String label,
+            Widget page,
+            Type pageType,
+            String title,
+            AdminConsoleSection section,
+          })
+        >[
+          (
+            label: 'KYC Queue',
+            page: const AdminKycReviewQueueScreen(),
+            pageType: AdminKycReviewQueueScreen,
+            title: 'Admin KYC Review Queue',
+            section: AdminConsoleSection.kycQueue,
+          ),
+          (
+            label: 'Project Approvals',
+            page: const AdminProjectApprovalQueueScreen(),
+            pageType: AdminProjectApprovalQueueScreen,
+            title: 'Admin Project Approval Queue',
+            section: AdminConsoleSection.projectApprovals,
+          ),
+          (
+            label: 'Harvest Settlements',
+            page: const AdminHarvestSettlementCalculatorScreen(),
+            pageType: AdminHarvestSettlementCalculatorScreen,
+            title: 'Harvest Settlement Calculator',
+            section: AdminConsoleSection.harvestSettlements,
+          ),
+          (
+            label: 'Payouts',
+            page: const AdminPayoutDistributionReceiptsScreen(),
+            pageType: AdminPayoutDistributionReceiptsScreen,
+            title: 'Payout Distribution & Receipts',
+            section: AdminConsoleSection.payouts,
+          ),
+        ];
+
+    for (final source in destinations) {
+      for (final destination in destinations) {
+        if (source.section == destination.section) continue;
+
+        await tester.pumpWidget(MaterialApp(home: source.page));
+        await tester.tap(find.text(destination.label));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(destination.pageType), findsOneWidget);
+        expect(find.text(destination.title), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('Admin harvest settlement calculator updates distributions', (
@@ -233,7 +569,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
     expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
     expect(find.text('Discover Farms'), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
@@ -266,7 +604,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
 
     await tester.tap(find.text('Portfolio'));
     await tester.pumpAndSettle();
@@ -277,6 +617,25 @@ void main() {
     expect(find.text('Active farm investments'), findsOneWidget);
     expect(find.text('Bafoussam Maize & Soy'), findsOneWidget);
     expect(find.text('Mbalmayo Cocoa\nExpansion'), findsOneWidget);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePayoutSettingsScreen), findsOneWidget);
+    expect(find.text('Profile & Payouts'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvestorPortfolioDashboardScreen), findsOneWidget);
+
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletTransactionScreen), findsOneWidget);
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
+
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
   });
 
   testWidgets('Wallet tab opens the wallet transaction screen', (
@@ -286,7 +645,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
 
     await tester.tap(find.text('Wallet'));
     await tester.pumpAndSettle();
@@ -298,6 +659,42 @@ void main() {
     expect(find.text('Transaction history'), findsOneWidget);
     expect(find.text('Profit Payout • Cassava #12'), findsOneWidget);
     expect(find.text('Deposit via MTN MoMo'), findsOneWidget);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePayoutSettingsScreen), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletTransactionScreen), findsOneWidget);
+
+    await tester.tap(find.text('Portfolio'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvestorPortfolioDashboardScreen), findsOneWidget);
+
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
+  });
+
+  testWidgets('Profile tab opens profile and payout settings', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePayoutSettingsScreen), findsOneWidget);
+    expect(find.text('Profile & Payouts'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
   });
 
   testWidgets('Wallet deposit screen selects funding source and amount', (
@@ -307,7 +704,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
 
     await tester.tap(find.text('Wallet'));
     await tester.pumpAndSettle();
@@ -331,6 +730,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('wallet-deposit-submit')));
     await tester.pump();
     expect(find.text('Enter your 4-digit PIN to continue.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletTransactionScreen), findsOneWidget);
+
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
   });
 
   testWidgets('Wallet withdrawal screen updates amount and validates PIN', (
@@ -340,7 +748,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
 
     await tester.tap(find.text('Wallet'));
     await tester.pumpAndSettle();
@@ -361,6 +771,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('wallet-withdraw-submit')));
     await tester.pump();
     expect(find.text('Enter your 4-digit PIN to continue.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletTransactionScreen), findsOneWidget);
+
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
   });
 
   testWidgets('Discovery project opens KYC-pending project details', (
@@ -370,7 +789,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      const MaterialApp(home: ProjectDiscoveryFeedScreen()),
+    );
     final project = find.text('Mbalmayo Cocoa Expansion');
     await tester.ensureVisible(project);
     await tester.tap(project);
@@ -383,6 +804,34 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Invest Now'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('project-detail-invest')),
+    );
+    await tester.tap(find.byKey(const ValueKey('project-detail-invest')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvestmentSelectionScreen), findsOneWidget);
+    expect(find.text('Select Investment'), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDetailKycPendingScreen), findsOneWidget);
+
+    await tester.ensureVisible(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
+
+    final otherProject = find.text('Douala Free-Range Poultry');
+    await tester.ensureVisible(otherProject);
+    await tester.tap(otherProject);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDetailKycPendingScreen), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProjectDiscoveryFeedScreen), findsOneWidget);
   });
 
   testWidgets('Investment presets update the payout estimate', (

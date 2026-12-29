@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'farmer_kyc.dart';
+
 class OtpVerificationScreen extends StatefulWidget {
   const OtpVerificationScreen({super.key});
 
@@ -53,6 +55,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       border: Border.all(color: const Color(0xFFE1E6E3)),
                     ),
                     child: IconButton(
+                      key: const ValueKey('otp-back'),
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(
                         Icons.arrow_back,
@@ -161,8 +164,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       }),
                     ),
                     const SizedBox(height: 18),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    const Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      runSpacing: 8,
                       children: [
                         Text(
                           'Didn\'t receive the SMS?',
@@ -216,7 +220,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Row(
+                    const Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
                         Text(
                           'Feedback state:',
@@ -225,7 +231,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             fontSize: 13,
                           ),
                         ),
-                        SizedBox(width: 12),
                         Text(
                           'Verified',
                           style: TextStyle(
@@ -234,7 +239,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(width: 20),
                         Text(
                           'Invalid',
                           style: TextStyle(
@@ -253,7 +257,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  key: const ValueKey('otp-to-kyc'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const FarmerKycScreen(),
+                      ),
+                    );
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -262,16 +273,21 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.verified_user_outlined, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'Continue to Mandatory KYC',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      const Icon(Icons.verified_user_outlined, size: 20),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Continue to Mandatory KYC',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ],

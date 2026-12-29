@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'create_project_pitch.dart';
 import 'post_farm_progress_update.dart';
 
 class FarmerProjectDetailScreen extends StatelessWidget {
-  const FarmerProjectDetailScreen({super.key});
+  const FarmerProjectDetailScreen({super.key, this.kycPending = false});
+
+  final bool kycPending;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +129,34 @@ class FarmerProjectDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               const _ProgressTimeline(),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  key: const ValueKey('farmer-project-new-pitch'),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            CreateProjectPitchScreen(kycPending: kycPending),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF075E4D),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  child: const Text(
+                    'New Project Pitch',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -151,18 +182,25 @@ class _FundingCard extends StatelessWidget {
         children: [
           const Row(
             children: [
-              _LabelPill(
-                icon: Icons.check_circle_outline,
-                text: '100% Funded',
-                background: Color(0xFFEAF4E9),
-                foreground: Color(0xFF0D5E3C),
+              Expanded(
+                child: _LabelPill(
+                  icon: Icons.check_circle_outline,
+                  text: '100% Funded',
+                  background: Color(0xFFEAF4E9),
+                  foreground: Color(0xFF0D5E3C),
+                ),
               ),
-              Spacer(),
-              _LabelPill(
-                icon: Icons.lock_outline,
-                text: 'Escrow Active',
-                background: Color(0xFFFFEEE4),
-                foreground: Color(0xFF8B430A),
+              SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _LabelPill(
+                    icon: Icons.lock_outline,
+                    text: 'Escrow Active',
+                    background: Color(0xFFFFEEE4),
+                    foreground: Color(0xFF8B430A),
+                  ),
+                ),
               ),
             ],
           ),
@@ -170,22 +208,27 @@ class _FundingCard extends StatelessWidget {
           const Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '\$10,000',
-                style: TextStyle(
-                  color: Color(0xFF17202D),
-                  fontSize: 25,
-                  height: 1,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
+              Expanded(
+                child: Text(
+                  '\$10,000',
+                  style: TextStyle(
+                    color: Color(0xFF17202D),
+                    fontSize: 25,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
                 ),
               ),
-              Spacer(),
-              Padding(
-                padding: EdgeInsets.only(bottom: 2),
-                child: Text(
-                  'Goal \$10,000 • 24 backers',
-                  style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+              SizedBox(width: 8),
+              Flexible(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    'Goal \$10,000 • 24 backers',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+                  ),
                 ),
               ),
             ],
@@ -265,12 +308,17 @@ class _LabelPill extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: foreground),
           const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              color: foreground,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ],

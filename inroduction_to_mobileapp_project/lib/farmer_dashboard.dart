@@ -4,7 +4,9 @@ import 'create_project_pitch.dart';
 import 'farmer_project_detail.dart';
 
 class FarmerDashboardScreen extends StatelessWidget {
-  const FarmerDashboardScreen({super.key});
+  const FarmerDashboardScreen({super.key, this.kycPending = true});
+
+  final bool kycPending;
 
   static const _projects = [
     _Project(
@@ -55,7 +57,7 @@ class FarmerDashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _DashboardHeader(),
+              _DashboardHeader(kycPending: kycPending),
               const SizedBox(height: 21),
               const _DashboardStats(),
               const SizedBox(height: 20),
@@ -67,7 +69,7 @@ class FarmerDashboardScreen extends StatelessWidget {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) =>
-                            const CreateProjectPitchScreen(kycPending: true),
+                            CreateProjectPitchScreen(kycPending: kycPending),
                       ),
                     );
                   },
@@ -126,7 +128,9 @@ class FarmerDashboardScreen extends StatelessWidget {
                       ? () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => const FarmerProjectDetailScreen(),
+                              builder: (_) => FarmerProjectDetailScreen(
+                                kycPending: kycPending,
+                              ),
                             ),
                           );
                         }
@@ -143,7 +147,9 @@ class FarmerDashboardScreen extends StatelessWidget {
 }
 
 class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader();
+  const _DashboardHeader({required this.kycPending});
+
+  final bool kycPending;
 
   @override
   Widget build(BuildContext context) {
@@ -189,18 +195,28 @@ class _DashboardHeader extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: BoxDecoration(
-            color: const Color(0xFFEAF4E9),
+            color: kycPending
+                ? const Color(0xFFFFEEE4)
+                : const Color(0xFFEAF4E9),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.verified_outlined, size: 14, color: Color(0xFF0D715C)),
-              SizedBox(width: 5),
+              Icon(
+                kycPending ? Icons.schedule_outlined : Icons.verified_outlined,
+                size: 14,
+                color: kycPending
+                    ? const Color(0xFF8B430A)
+                    : const Color(0xFF0D715C),
+              ),
+              const SizedBox(width: 5),
               Text(
-                'KYC Verified',
+                kycPending ? 'KYC Pending' : 'KYC Verified',
                 style: TextStyle(
-                  color: Color(0xFF0D715C),
+                  color: kycPending
+                      ? const Color(0xFF8B430A)
+                      : const Color(0xFF0D715C),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'investor_bottom_nav.dart';
 import 'investor_portfolio_dashboard.dart';
+import 'profile_payout_settings.dart';
 import 'project_detail_kyc_pending.dart';
 import 'wallet_transaction_screen.dart';
 
@@ -169,16 +170,14 @@ class _ProjectDiscoveryFeedScreenState
                         final project = _visibleProjects[index];
                         return _DiscoveryProjectCard(
                           project: project,
-                          onTap: project.name == 'Mbalmayo Cocoa Expansion'
-                              ? () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          const ProjectDetailKycPendingScreen(),
-                                    ),
-                                  );
-                                }
-                              : null,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const ProjectDetailKycPendingScreen(),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -195,7 +194,7 @@ class _ProjectDiscoveryFeedScreenState
 
   void _onNavigationSelected(InvestorNavTab tab) {
     if (tab == InvestorNavTab.portfolio) {
-      Navigator.of(context).push(
+      Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => const InvestorPortfolioDashboardScreen(),
         ),
@@ -203,9 +202,17 @@ class _ProjectDiscoveryFeedScreenState
       return;
     }
     if (tab == InvestorNavTab.wallet) {
-      Navigator.of(context).push(
+      Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => const WalletTransactionScreen(),
+        ),
+      );
+      return;
+    }
+    if (tab == InvestorNavTab.profile) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProfilePayoutSettingsScreen(),
         ),
       );
       return;
