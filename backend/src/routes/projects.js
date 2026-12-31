@@ -1,17 +1,43 @@
 const express = require("express");
 const pool = require("../db");
 const { requireAuth, requireRole, requireKyc } = require("../middleware/auth");
+const { uploadMedia } = require("../middleware/upload");
 
 const router = express.Router();
 
-// GET /api/projects - list projects (optional ?status=funding or ?category=...)
+function runUploadMiddleware(req, res) {
+  return new Promise((resolve, reject) => {
+    if (typeof uploadMedia === "function") {
+      return uploadMedia(req, res, (err) => (err ? reject(err) : resolve()));
+    }
+    if (uploadMedia && typeof uploadMedia.any === "function") {
+      return uploadMedia.any()(req, res, (err) => (err ? reject(err) : resolve()));
+    }
+    return resolve();
+  });
+}
+
+function extractUploadedFiles(req) {
+  const files = [];
+  if (req.file) files.push(req.file);
+  if (Array.isArray(req.files)) {
+    files.push(...req.files);
+  } else if (req.files && typeof req.files === "object") {
+    for (const group of Object.values(req.files)) {
+      if (Array.isArray(group)) files.push(...group);
+    }
+  }
+  return files;
+}
+
+// GET /api/projects - public list (hides 'draft' and 'rejected' projects)
 router.get("/", async (req, res, next) => {
   try {
     const { status, category } = req.query;
-    const conditions = [];
+    const conditions = ["p.status NOT IN ('draft', 'rejected')"];
     const params = [];
 
-    if (status) {
+    if (status && !["draft", "rejected"].includes(String(status))) {
       params.push(status);
       conditions.push(`p.status = $${params.length}`);
     }
@@ -20,7 +46,7 @@ router.get("/", async (req, res, next) => {
       conditions.push(`p.category = $${params.length}`);
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
     const query = `
       SELECT
@@ -91,72 +117,101 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-// POST /api/projects - create a project (farmer + approved KYC required)
-router.post("/", requireAuth, requireRole("farmer"), requireKyc, async (req, res, next) => {
-  try {
-    const farmerId = req.user.id;
-    const {
-      title,
-      category,
-      location,
-      funding_goal,
-      share_price = 50,
-      cycle_months,
-      estimated_yield = null,
-      projected_roi = null,
-      payout_date = null,
-      status = "draft",
-      media = [],
-    } = req.body;
+// POST /api/projects - create a project (farmer + approved KYC + media upload support)
+router.post(
+  "/",
+  requireAuth,
+  requireRole("farmer"),
+  requireKyc,
+  async (req, res, next) => {
+    try {
+      await runUploadMiddleware(req, res);
 
-    if (!title || !category || !location || !funding_goal || !cycle_months) {
-      return res.status(400).json({
-        error: "title, category, location, funding_goal, and cycle_months are required",
-      });
-    }
-
-    const allowedInitialStatuses = ["draft", "pending_review"];
-    const safeStatus = allowedInitialStatuses.includes(status) ? status : "draft";
-
-    const result = await pool.query(
-      `INSERT INTO public.projects (
-         farmer_id, title, category, location, funding_goal, share_price,
-         cycle_months, estimated_yield, projected_roi, payout_date, status
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING *`,
-      [
-        farmerId,
+      const farmerId = req.user.id;
+      const {
         title,
         category,
         location,
-        Number(funding_goal),
-        Number(share_price),
-        Number(cycle_months),
-        estimated_yield,
-        projected_roi !== null ? Number(projected_roi) : null,
-        payout_date,
-        safeStatus,
-      ]
-    );
+        funding_goal,
+        share_price = 50,
+        cycle_months,
+        estimated_yield = null,
+        projected_roi = null,
+        payout_date = null,
+        status = "draft",
+      } = req.body;
 
-    const createdProject = result.rows[0];
-
-    if (Array.isArray(media) && media.length > 0) {
-      for (const item of media) {
-        if (item?.url && ["photo", "video"].includes(item?.media_type)) {
-          await pool.query(
-            "INSERT INTO public.project_media (project_id, media_type, url) VALUES ($1, $2, $3)",
-            [createdProject.id, item.media_type, item.url]
-          );
+      let media = req.body.media || [];
+      if (typeof media === "string") {
+        try {
+          media = JSON.parse(media);
+        } catch {
+          media = [];
         }
       }
-    }
 
-    return res.status(201).json({ project: createdProject });
-  } catch (err) {
-    return next(err);
+      if (!title || !category || !location || !funding_goal || !cycle_months) {
+        return res.status(400).json({
+          error: "title, category, location, funding_goal, and cycle_months are required",
+        });
+      }
+
+      const allowedInitialStatuses = ["draft", "pending_review"];
+      const safeStatus = allowedInitialStatuses.includes(status) ? status : "draft";
+
+      const result = await pool.query(
+        `INSERT INTO public.projects (
+           farmer_id, title, category, location, funding_goal, share_price,
+           cycle_months, estimated_yield, projected_roi, payout_date, status
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING *`,
+        [
+          farmerId,
+          title,
+          category,
+          location,
+          Number(funding_goal),
+          Number(share_price),
+          Number(cycle_months),
+          estimated_yield,
+          projected_roi !== null && projected_roi !== "" ? Number(projected_roi) : null,
+          payout_date,
+          safeStatus,
+        ]
+      );
+
+      const createdProject = result.rows[0];
+      const insertedMedia = [];
+
+      const uploadedFiles = extractUploadedFiles(req);
+      for (const file of uploadedFiles) {
+        const fileUrl = file.path || file.secure_url || file.url || `/uploads/${file.filename}`;
+        const mediaType = file.mimetype && file.mimetype.startsWith("video/") ? "video" : "photo";
+        const mediaRow = await pool.query(
+          "INSERT INTO public.project_media (project_id, media_type, url) VALUES ($1, $2, $3) RETURNING *",
+          [createdProject.id, mediaType, fileUrl]
+        );
+        insertedMedia.push(mediaRow.rows[0]);
+      }
+
+      if (Array.isArray(media) && media.length > 0) {
+        for (const item of media) {
+          if (item?.url && ["photo", "video"].includes(item?.media_type)) {
+            const mediaRow = await pool.query(
+              "INSERT INTO public.project_media (project_id, media_type, url) VALUES ($1, $2, $3) RETURNING *",
+              [createdProject.id, item.media_type, item.url]
+            );
+            insertedMedia.push(mediaRow.rows[0]);
+          }
+        }
+      }
+
+      return res.status(201).json({ project: createdProject, media: insertedMedia });
+    } catch (err) {
+      return next(err);
+    }
   }
-});
+);
 
 module.exports = router;

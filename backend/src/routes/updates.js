@@ -2,10 +2,37 @@ const crypto = require("crypto");
 const express = require("express");
 const pool = require("../db");
 const { requireAuth } = require("../middleware/auth");
+const { uploadMedia } = require("../middleware/upload");
 
 const router = express.Router();
 
 const VALID_STAGES = ["planting", "growth", "harvest"];
+
+function runUploadMiddleware(req, res) {
+  return new Promise((resolve, reject) => {
+    if (typeof uploadMedia === "function") {
+      return uploadMedia(req, res, (err) => (err ? reject(err) : resolve()));
+    }
+    if (uploadMedia && typeof uploadMedia.any === "function") {
+      return uploadMedia.any()(req, res, (err) => (err ? reject(err) : resolve()));
+    }
+    return resolve();
+  });
+}
+
+function resolveUploadedPhotoUrl(req, fallbackPhotoUrl) {
+  const file =
+    req.file ||
+    (Array.isArray(req.files) ? req.files[0] : null) ||
+    (req.files && typeof req.files === "object"
+      ? Object.values(req.files).flat()[0]
+      : null);
+
+  if (file) {
+    return file.path || file.secure_url || file.url || `/uploads/${file.filename}`;
+  }
+  return fallbackPhotoUrl || null;
+}
 
 // GET /api/updates?projectId=... - list farm progress updates
 router.get("/", async (req, res, next) => {
@@ -41,9 +68,11 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// POST /api/updates - create a farm progress update (project owner only, idempotent via client_uuid)
+// POST /api/updates - create a farm progress update (project owner only, photo upload or photo_url)
 router.post("/", requireAuth, async (req, res, next) => {
   try {
+    await runUploadMiddleware(req, res);
+
     const { project_id, stage, caption, photo_url = null, client_uuid } = req.body;
     const pid = Number(project_id);
 
@@ -71,6 +100,7 @@ router.post("/", requireAuth, async (req, res, next) => {
       return res.status(403).json({ error: "Only the project owner can post updates" });
     }
 
+    const resolvedPhotoUrl = resolveUploadedPhotoUrl(req, photo_url);
     const uuidToUse = client_uuid || crypto.randomUUID();
 
     // Check if client_uuid was already submitted (offline retry safety)
@@ -86,7 +116,7 @@ router.post("/", requireAuth, async (req, res, next) => {
       `INSERT INTO public.progress_updates (project_id, client_uuid, stage, caption, photo_url)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [pid, uuidToUse, stage, caption, photo_url]
+      [pid, uuidToUse, stage, caption, resolvedPhotoUrl]
     );
 
     return res.status(201).json({ update: result.rows[0] });
