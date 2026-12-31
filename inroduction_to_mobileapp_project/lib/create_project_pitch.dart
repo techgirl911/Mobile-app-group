@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'kyc_verification_status.dart';
 import 'project_discovery_feed.dart';
 
@@ -21,7 +22,120 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
     'Plantain',
     'Cassava',
   ];
+
   String _selectedCategory = 'Cocoa';
+  bool _isSubmitting = false;
+  String? _submittingAction;
+
+  late final TextEditingController _locationController;
+  late final TextEditingController _capitalController;
+  late final TextEditingController _cycleController;
+  late final TextEditingController _yieldController;
+
+  @override
+  void initState() {
+    super.initState();
+    _locationController = TextEditingController(
+      text: 'Mbalmayo, Centre Region',
+    );
+    _capitalController = TextEditingController(text: '10000');
+    _cycleController = TextEditingController(text: '6');
+    _yieldController = TextEditingController(
+      text: '12.5 metric tons (dried beans)',
+    );
+  }
+
+  @override
+  void dispose() {
+    _locationController.dispose();
+    _capitalController.dispose();
+    _cycleController.dispose();
+    _yieldController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitProject({required bool isDraft}) async {
+    if (_isSubmitting) return;
+
+    final location = _locationController.text.trim();
+    final cleanCapital = _capitalController.text
+        .replaceAll(',', '')
+        .replaceAll('\$', '')
+        .trim();
+    final fundingGoal = double.tryParse(cleanCapital);
+    final cycleMonths = int.tryParse(_cycleController.text.trim());
+    final estimatedYield = _yieldController.text.trim();
+
+    if (location.isEmpty) {
+      _showSnackBar('Please enter a farm location.');
+      return;
+    }
+    if (fundingGoal == null || fundingGoal <= 0) {
+      _showSnackBar('Please enter a valid required capital amount.');
+      return;
+    }
+    if (cycleMonths == null || cycleMonths <= 0) {
+      _showSnackBar('Please enter a valid cycle duration in months.');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _submittingAction = isDraft ? 'draft' : 'publish';
+    });
+
+    try {
+      final title = '$_selectedCategory Project - $location';
+      final payload = <String, dynamic>{
+        'title': title,
+        'category': _selectedCategory,
+        'location': location,
+        'funding_goal': fundingGoal,
+        'cycle_months': cycleMonths,
+        'estimated_yield': estimatedYield.isNotEmpty
+            ? estimatedYield
+            : 'TBD',
+        'status': isDraft ? 'draft' : 'active',
+      };
+
+      await Api.post('/projects', payload);
+
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _submittingAction = null;
+      });
+
+      _showSnackBar(
+        isDraft
+            ? 'Draft saved to server.'
+            : 'Project pitch published successfully.',
+      );
+
+      if (isDraft) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const ProjectDiscoveryFeedScreen(),
+          ),
+        );
+      } else {
+        Navigator.of(context).maybePop();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _submittingAction = null;
+      });
+      _showSnackBar(e.toString());
+    }
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,8 +216,10 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                       children: categories.map((category) {
                         final selected = category == _selectedCategory;
                         return GestureDetector(
-                          onTap: () =>
-                              setState(() => _selectedCategory = category),
+                          onTap: _isSubmitting
+                              ? null
+                              : () =>
+                                  setState(() => _selectedCategory = category),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 15,
@@ -147,7 +263,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                     SizedBox(
                       height: 44,
                       child: TextFormField(
-                        initialValue: 'Mbalmayo, Centre Region',
+                        controller: _locationController,
+                        enabled: !_isSubmitting,
                         style: const TextStyle(
                           color: Color(0xFF17202D),
                           fontSize: 14,
@@ -176,7 +293,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                           child: SizedBox(
                             height: 44,
                             child: TextFormField(
-                              initialValue: '10,000',
+                              controller: _capitalController,
+                              enabled: !_isSubmitting,
                               keyboardType: TextInputType.number,
                               style: const TextStyle(
                                 color: Color(0xFF17202D),
@@ -198,7 +316,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                           child: SizedBox(
                             height: 44,
                             child: TextFormField(
-                              initialValue: '6',
+                              controller: _cycleController,
+                              enabled: !_isSubmitting,
                               keyboardType: TextInputType.number,
                               style: const TextStyle(
                                 color: Color(0xFF17202D),
@@ -216,7 +335,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                     SizedBox(
                       height: 44,
                       child: TextFormField(
-                        initialValue: '12.5 metric tons (dried beans)',
+                        controller: _yieldController,
+                        enabled: !_isSubmitting,
                         style: const TextStyle(
                           color: Color(0xFF17202D),
                           fontSize: 14,
@@ -241,14 +361,9 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                       height: 48,
                       child: OutlinedButton(
                         key: const ValueKey('create-pitch-save-draft'),
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const ProjectDiscoveryFeedScreen(),
-                            ),
-                          );
-                        },
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _submitProject(isDraft: true),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF17202D),
                           side: const BorderSide(color: Color(0xFFDCE3E8)),
@@ -256,13 +371,22 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                             borderRadius: BorderRadius.circular(11),
                           ),
                         ),
-                        child: const Text(
-                          'Save Draft',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: _submittingAction == 'draft'
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Color(0xFF17202D),
+                                ),
+                              )
+                            : const Text(
+                                'Save Draft',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -272,18 +396,9 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                       height: 48,
                       child: ElevatedButton(
                         key: const ValueKey('create-pitch-publish'),
-                        onPressed: widget.kycPending
+                        onPressed: (widget.kycPending || _isSubmitting)
                             ? null
-                            : () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Project publishing is unavailable '
-                                      'until the API is connected.',
-                                    ),
-                                  ),
-                                );
-                              },
+                            : () => _submitProject(isDraft: false),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF075E4D),
                           foregroundColor: Colors.white,
@@ -294,27 +409,36 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                             borderRadius: BorderRadius.circular(11),
                           ),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (widget.kycPending) ...[
-                              const Icon(Icons.lock_outline, size: 16),
-                              const SizedBox(width: 7),
-                            ],
-                            const Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'Publish',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        child: _submittingAction == 'publish'
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
                                 ),
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (widget.kycPending) ...[
+                                    const Icon(Icons.lock_outline, size: 16),
+                                    const SizedBox(width: 7),
+                                  ],
+                                  const Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Publish',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),

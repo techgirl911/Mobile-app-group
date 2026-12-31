@@ -1,75 +1,250 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'investment_selection.dart';
 import 'kyc_verification_status.dart';
 
-class ProjectDetailKycPendingScreen extends StatelessWidget {
-  const ProjectDetailKycPendingScreen({super.key});
+class ProjectDetailKycPendingScreen extends StatefulWidget {
+  const ProjectDetailKycPendingScreen({super.key, this.projectId});
+
+  final int? projectId;
+
+  @override
+  State<ProjectDetailKycPendingScreen> createState() =>
+      _ProjectDetailKycPendingScreenState();
+}
+
+class _ProjectDetailKycPendingScreenState
+    extends State<ProjectDetailKycPendingScreen> {
+  _ProjectDetail? _project;
+  bool _isLoading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.projectId != null) {
+      _loadProject(widget.projectId!);
+    }
+  }
+
+  Future<void> _loadProject(int id) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final data = await Api.get('/projects/$id');
+      final rawProject = data is Map && data['project'] is Map
+          ? Map<String, dynamic>.from(data['project'] as Map)
+          : (data is Map
+              ? Map<String, dynamic>.from(data)
+              : <String, dynamic>{});
+
+      if (!mounted) return;
+      setState(() {
+        _project = _ProjectDetail.fromJson(rawProject);
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF0D5E3C)),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  _CircleButton(
-                    icon: Icons.arrow_back,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  const Expanded(child: Center(child: _PendingPill())),
-                  _CircleButton(
-                    icon: Icons.share_outlined,
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Project sharing is not available yet.',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF5F6570), fontSize: 14),
               ),
-              const SizedBox(height: 20),
-              const _KycWarning(),
-              const SizedBox(height: 20),
-              const _ProjectPhoto(),
-              const SizedBox(height: 20),
-              const _FarmerSummary(),
-              const SizedBox(height: 20),
-              const _FundingSummary(),
               const SizedBox(height: 12),
-              const _InvestmentAction(),
-              const SizedBox(height: 20),
-              const Row(
-                children: [
-                  Expanded(
-                    child: _ProjectMetric(
-                      label: 'Cycle Duration',
-                      value: '6 Months',
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _ProjectMetric(
-                      label: 'Estimated ROI',
-                      value: '18.5% / cycle',
-                      emphasized: true,
-                    ),
-                  ),
-                ],
+              ElevatedButton(
+                onPressed: widget.projectId != null
+                    ? () => _loadProject(widget.projectId!)
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D5E3C),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Retry'),
               ),
             ],
           ),
         ),
+      );
+    }
+
+    final project = _project ?? _ProjectDetail.fallback();
+
+    return RefreshIndicator(
+      onRefresh: widget.projectId != null
+          ? () => _loadProject(widget.projectId!)
+          : () async {},
+      color: const Color(0xFF0D5E3C),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _CircleButton(
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const Expanded(child: Center(child: _PendingPill())),
+                _CircleButton(
+                  icon: Icons.share_outlined,
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Project sharing is not available yet.',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const _KycWarning(),
+            const SizedBox(height: 20),
+            const _ProjectPhoto(),
+            const SizedBox(height: 20),
+            _FarmerSummary(project: project),
+            const SizedBox(height: 20),
+            _FundingSummary(project: project),
+            const SizedBox(height: 12),
+            _InvestmentAction(minShare: project.minShare),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: _ProjectMetric(
+                    label: 'Cycle Duration',
+                    value: project.cycleDuration,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ProjectMetric(
+                    label: 'Estimated ROI',
+                    value: project.estimatedRoi,
+                    emphasized: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _ProjectDetail {
+  const _ProjectDetail({
+    required this.id,
+    required this.title,
+    required this.farmerName,
+    required this.farmerSubtitle,
+    required this.raisedAmount,
+    required this.fundingGoal,
+    required this.progress,
+    required this.fundedPercent,
+    required this.cycleDuration,
+    required this.estimatedRoi,
+    required this.minShare,
+  });
+
+  final int id;
+  final String title;
+  final String farmerName;
+  final String farmerSubtitle;
+  final double raisedAmount;
+  final double fundingGoal;
+  final double progress;
+  final int fundedPercent;
+  final String cycleDuration;
+  final String estimatedRoi;
+  final String minShare;
+
+  factory _ProjectDetail.fallback() => const _ProjectDetail(
+        id: 0,
+        title: 'Mbalmayo Cocoa Expansion',
+        farmerName: 'Samuel Tabi',
+        farmerSubtitle: '4 completed cycles •\n98% on-time',
+        raisedAmount: 8450,
+        fundingGoal: 10000,
+        progress: 0.845,
+        fundedPercent: 85,
+        cycleDuration: '6 Months',
+        estimatedRoi: '18.5% / cycle',
+        minShare: '\$50',
+      );
+
+  factory _ProjectDetail.fromJson(Map<String, dynamic> json) {
+    final raisedVal = double.tryParse('${json['raised_amount'] ?? 0}') ?? 0;
+    final goalVal = double.tryParse('${json['funding_goal'] ?? 0}') ?? 0;
+    final progressVal = goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
+    final pct = (progressVal * 100).round();
+    final cycleMonths = int.tryParse('${json['cycle_months'] ?? 0}') ?? 0;
+    final roiVal = json['expected_roi'] ?? json['estimated_roi'];
+    final roiText = roiVal != null ? '$roiVal% / cycle' : '18.5% / cycle';
+    final minVal = double.tryParse('${json['min_investment'] ?? 50}') ?? 50;
+    final location = '${json['location'] ?? json['farmer_city'] ?? ''}'.trim();
+    final status = '${json['status'] ?? ''}'.replaceAll('_', ' ').trim();
+
+    return _ProjectDetail(
+      id: int.tryParse('${json['id'] ?? 0}') ?? 0,
+      title: '${json['title'] ?? 'Untitled Project'}',
+      farmerName: '${json['farmer_name'] ?? 'Farmer'}',
+      farmerSubtitle: [
+        if (location.isNotEmpty) location,
+        if (status.isNotEmpty) status,
+      ].join(' • ').isNotEmpty
+          ? [
+              if (location.isNotEmpty) location,
+              if (status.isNotEmpty) status,
+            ].join(' • ')
+          : 'Verified Fambase Farm',
+      raisedAmount: raisedVal,
+      fundingGoal: goalVal,
+      progress: progressVal,
+      fundedPercent: pct,
+      cycleDuration: cycleMonths > 0 ? '$cycleMonths Months' : '6 Months',
+      estimatedRoi: roiText,
+      minShare: '\$${minVal.toStringAsFixed(0)}',
     );
   }
 }
@@ -261,7 +436,9 @@ class _ProjectPhoto extends StatelessWidget {
 }
 
 class _FarmerSummary extends StatelessWidget {
-  const _FarmerSummary();
+  const _FarmerSummary({required this.project});
+
+  final _ProjectDetail project;
 
   @override
   Widget build(BuildContext context) {
@@ -276,9 +453,9 @@ class _FarmerSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Mbalmayo\nCocoa Expansion',
-            style: TextStyle(
+          Text(
+            project.title,
+            style: const TextStyle(
               color: Color(0xFF17202D),
               fontSize: 23,
               height: 1.25,
@@ -306,22 +483,22 @@ class _FarmerSummary extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Samuel Tabi',
-                      style: TextStyle(
+                      project.farmerName,
+                      style: const TextStyle(
                         color: Color(0xFF17202D),
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      '4 completed cycles •\n98% on-time',
-                      style: TextStyle(
+                      project.farmerSubtitle,
+                      style: const TextStyle(
                         color: Color(0xFF5F6570),
                         fontSize: 12,
                         height: 1.3,
@@ -365,7 +542,9 @@ class _FarmerSummary extends StatelessWidget {
 }
 
 class _FundingSummary extends StatelessWidget {
-  const _FundingSummary();
+  const _FundingSummary({required this.project});
+
+  final _ProjectDetail project;
 
   @override
   Widget build(BuildContext context) {
@@ -379,12 +558,12 @@ class _FundingSummary extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Row(
+          Row(
             children: [
               Expanded(
                 child: Text(
-                  '\$8,450 raised of \$10,000',
-                  style: TextStyle(
+                  '\$${project.raisedAmount.toStringAsFixed(0)} raised of \$${project.fundingGoal.toStringAsFixed(0)}',
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 13,
                     fontFamily: 'monospace',
@@ -392,8 +571,8 @@ class _FundingSummary extends StatelessWidget {
                 ),
               ),
               Text(
-                '85%',
-                style: TextStyle(
+                '${project.fundedPercent}%',
+                style: const TextStyle(
                   color: Color(0xFF8B430A),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -404,11 +583,11 @@ class _FundingSummary extends StatelessWidget {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(7),
-            child: const LinearProgressIndicator(
-              value: 0.845,
+            child: LinearProgressIndicator(
+              value: project.progress,
               minHeight: 10,
-              backgroundColor: Color(0xFFEFF1EF),
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
+              backgroundColor: const Color(0xFFEFF1EF),
+              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
             ),
           ),
           const SizedBox(height: 12),
@@ -447,7 +626,9 @@ class _FundingSummary extends StatelessWidget {
 }
 
 class _InvestmentAction extends StatelessWidget {
-  const _InvestmentAction();
+  const _InvestmentAction({required this.minShare});
+
+  final String minShare;
 
   @override
   Widget build(BuildContext context) {
@@ -463,17 +644,17 @@ class _InvestmentAction extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Min. share',
                   style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                 ),
                 Text(
-                  '\$50',
-                  style: TextStyle(
+                  minShare,
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 20,
                     height: 1.1,

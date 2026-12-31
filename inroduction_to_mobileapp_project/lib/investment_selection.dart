@@ -4,7 +4,18 @@ import 'package:flutter/services.dart';
 import 'payment_checkout.dart';
 
 class InvestmentSelectionScreen extends StatefulWidget {
-  const InvestmentSelectionScreen({super.key});
+  const InvestmentSelectionScreen({
+    super.key,
+    this.projectId,
+    this.projectTitle = 'Mbalmayo Cocoa Expansion',
+    this.roiPercent = 18.5,
+    this.cycleMonths = 6,
+  });
+
+  final int? projectId;
+  final String projectTitle;
+  final double roiPercent;
+  final int cycleMonths;
 
   @override
   State<InvestmentSelectionScreen> createState() =>
@@ -16,7 +27,8 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
   int _amount = 250;
 
   int get _shares => _amount ~/ 50;
-  double get _estimatedProfit => _amount * 0.185;
+  double get _roiRate => widget.roiPercent / 100.0;
+  double get _estimatedProfit => _amount * _roiRate;
   double get _totalPayout => _amount + _estimatedProfit;
 
   @override
@@ -27,6 +39,8 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final roiLabel = widget.roiPercent.toStringAsFixed(1);
+
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
       body: SafeArea(
@@ -77,7 +91,10 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                 child: Column(
                   children: [
-                    const _SelectedProjectCard(),
+                    _SelectedProjectCard(
+                      title: widget.projectTitle,
+                      subtitle: '$roiLabel% Est. ROI • ${widget.cycleMonths} months',
+                    ),
                     const SizedBox(height: 20),
                     _InvestmentAmountCard(
                       amountController: _amountController,
@@ -91,6 +108,7 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
                       amount: _amount,
                       profit: _estimatedProfit,
                       totalPayout: _totalPayout,
+                      roiLabel: roiLabel,
                     ),
                   ],
                 ),
@@ -140,7 +158,7 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
   void _confirmInvestment() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PaymentCheckoutScreen(amount: _amount),
+        builder: (_) => PaymentCheckoutScreen(amount: _amount   ),
       ),
     );
   }
@@ -171,7 +189,13 @@ class _BackButton extends StatelessWidget {
 }
 
 class _SelectedProjectCard extends StatelessWidget {
-  const _SelectedProjectCard();
+  const _SelectedProjectCard({
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -187,22 +211,22 @@ class _SelectedProjectCard extends StatelessWidget {
         children: [
           const _ProjectThumbnail(),
           const SizedBox(width: 13),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Mbalmayo Cocoa Expansion',
-                  style: TextStyle(
+                  title,
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
-                  '18.5% Est. ROI • 6 months',
-                  style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+                  subtitle,
+                  style: const TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                 ),
               ],
             ),
@@ -408,11 +432,13 @@ class _PayoutBreakdownCard extends StatelessWidget {
     required this.amount,
     required this.profit,
     required this.totalPayout,
+    required this.roiLabel,
   });
 
   final int amount;
   final double profit;
   final double totalPayout;
+  final String roiLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -442,7 +468,7 @@ class _PayoutBreakdownCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _BreakdownRow(
-            label: 'Estimated harvest profit (18.5%)',
+            label: 'Estimated harvest profit ($roiLabel%)',
             value: '+\$${profit.toStringAsFixed(2)}',
             valueColor: const Color(0xFF8B430A),
           ),

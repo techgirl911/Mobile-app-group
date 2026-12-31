@@ -251,7 +251,8 @@ class _ProjectDiscoveryFeedScreenState
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const ProjectDetailKycPendingScreen(),
+                  builder: (_) =>
+                      ProjectDetailKycPendingScreen(projectId: project.id),
                 ),
               );
             },

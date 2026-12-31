@@ -1,172 +1,411 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'create_project_pitch.dart';
 import 'post_farm_progress_update.dart';
 
-class FarmerProjectDetailScreen extends StatelessWidget {
-  const FarmerProjectDetailScreen({super.key, this.kycPending = false});
+class FarmerProjectDetailScreen extends StatefulWidget {
+  const FarmerProjectDetailScreen({
+    super.key,
+    this.kycPending = false,
+    this.projectId,
+  });
 
   final bool kycPending;
+  final int? projectId;
+
+  @override
+  State<FarmerProjectDetailScreen> createState() =>
+      _FarmerProjectDetailScreenState();
+}
+
+class _FarmerProjectDetailScreenState extends State<FarmerProjectDetailScreen> {
+  _FarmerProjectDetail? _project;
+  bool _isLoading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.projectId != null) {
+      _loadProject(widget.projectId!);
+    }
+  }
+
+  Future<void> _loadProject(int id) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final data = await Api.get('/projects/$id');
+      final rawProject = data is Map && data['project'] is Map
+          ? Map<String, dynamic>.from(data['project'] as Map)
+          : (data is Map
+              ? Map<String, dynamic>.from(data)
+              : <String, dynamic>{});
+
+      final rawUpdates = data is Map && data['updates'] is List
+          ? data['updates'] as List<dynamic>
+          : (rawProject['updates'] is List
+              ? rawProject['updates'] as List<dynamic>
+              : <dynamic>[]);
+
+      if (!mounted) return;
+      setState(() {
+        _project = _FarmerProjectDetail.fromJson(rawProject, rawUpdates);
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF075E4D)),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFE1E6E3)),
-                    ),
-                    child: IconButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(
-                        Icons.arrow_back,
-                        size: 19,
-                        color: Color(0xFF17202D),
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'Bafoussam Maize & Soy',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(0xFF17202D),
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 34,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                const PostFarmProgressUpdateScreen(),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF075E4D),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.add, size: 16),
-                          SizedBox(width: 4),
-                          Text(
-                            'Update',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              const _FundingCard(),
-              const SizedBox(height: 20),
-              const Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Cycle Duration',
-                      value: '6 Months (Wk 14)',
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Projected ROI',
-                      value: '19.2% / cycle',
-                      valueColor: Color(0xFF8B430A),
-                    ),
-                  ),
-                ],
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF5F6570), fontSize: 14),
               ),
               const SizedBox(height: 12),
-              const Row(
-                children: [
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Est. Harvest Yield',
-                      value: '14.2 metric tons',
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Payout Date',
-                      value: 'Feb 18, 2027',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              const _ProgressTimeline(),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  key: const ValueKey('farmer-project-new-pitch'),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            CreateProjectPitchScreen(kycPending: kycPending),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF075E4D),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
-                  child: const Text(
-                    'New Project Pitch',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
+              ElevatedButton(
+                onPressed: widget.projectId != null
+                    ? () => _loadProject(widget.projectId!)
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF075E4D),
+                  foregroundColor: Colors.white,
                 ),
+                child: const Text('Retry'),
               ),
             ],
           ),
+        ),
+      );
+    }
+
+    final project = _project ?? _FarmerProjectDetail.fallback();
+
+    return RefreshIndicator(
+      onRefresh: widget.projectId != null
+          ? () => _loadProject(widget.projectId!)
+          : () async {},
+      color: const Color(0xFF075E4D),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE1E6E3)),
+                  ),
+                  child: IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(
+                      Icons.arrow_back,
+                      size: 19,
+                      color: Color(0xFF17202D),
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    project.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF17202D),
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 34,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PostFarmProgressUpdateScreen(),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF075E4D),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.add, size: 16),
+                        SizedBox(width: 4),
+                        Text(
+                          'Update',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            _FundingCard(project: project),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Cycle Duration',
+                    value: project.cycleDuration,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Projected ROI',
+                    value: project.projectedRoi,
+                    valueColor: const Color(0xFF8B430A),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Est. Harvest Yield',
+                    value: project.estHarvestYield,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MetricCard(
+                    label: 'Payout Date',
+                    value: project.payoutDate,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _ProgressTimeline(updates: project.updates),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                key: const ValueKey('farmer-project-new-pitch'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CreateProjectPitchScreen(
+                        kycPending: widget.kycPending,
+                      ),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF075E4D),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+                child: const Text(
+                  'New Project Pitch',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+class _FarmerProjectDetail {
+  const _FarmerProjectDetail({
+    required this.id,
+    required this.title,
+    required this.raisedAmount,
+    required this.fundingGoal,
+    required this.progress,
+    required this.fundedPercent,
+    required this.statusLabel,
+    required this.backersCount,
+    required this.cycleDuration,
+    required this.projectedRoi,
+    required this.estHarvestYield,
+    required this.payoutDate,
+    required this.updates,
+  });
+
+  final int id;
+  final String title;
+  final double raisedAmount;
+  final double fundingGoal;
+  final double progress;
+  final int fundedPercent;
+  final String statusLabel;
+  final int backersCount;
+  final String cycleDuration;
+  final String projectedRoi;
+  final String estHarvestYield;
+  final String payoutDate;
+  final List<_ProjectUpdateItem> updates;
+
+  factory _FarmerProjectDetail.fallback() => const _FarmerProjectDetail(
+        id: 0,
+        title: 'Bafoussam Maize & Soy',
+        raisedAmount: 10000,
+        fundingGoal: 10000,
+        progress: 1,
+        fundedPercent: 100,
+        statusLabel: '100% Funded',
+        backersCount: 24,
+        cycleDuration: '6 Months (Wk 14)',
+        projectedRoi: '19.2% / cycle',
+        estHarvestYield: '14.2 metric tons',
+        payoutDate: 'Feb 18, 2027',
+        updates: [
+          _ProjectUpdateItem(
+            stage: 'Harvest Prep',
+            date: 'Dec 21, 2026',
+            detail:
+                'First drying racks filled. Moisture levels\n'
+                'tested at 14% across North Plot B.',
+            photoTop: 612,
+          ),
+          _ProjectUpdateItem(
+            stage: 'Growth',
+            date: 'Nov 12, 2026',
+            detail:
+                'Organic fertilizer top-dressing completed\n'
+                'after steady November rains.',
+            photoTop: 805,
+          ),
+          _ProjectUpdateItem(
+            stage: 'Planting',
+            date: 'Sep 18, 2026',
+            detail:
+                'All 4.5 hectares seeded with certified\n'
+                'hybrid maize and soy intercrop.',
+          ),
+        ],
+      );
+
+  factory _FarmerProjectDetail.fromJson(
+    Map<String, dynamic> json,
+    List<dynamic> rawUpdates,
+  ) {
+    final raisedVal = double.tryParse('${json['raised_amount'] ?? 0}') ?? 0;
+    final goalVal = double.tryParse('${json['funding_goal'] ?? 0}') ?? 0;
+    final progressVal = goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
+    final pct = (progressVal * 100).round();
+    final cycleMonths = int.tryParse('${json['cycle_months'] ?? 0}') ?? 0;
+    final roiVal = json['expected_roi'] ?? json['estimated_roi'];
+    final backers = int.tryParse('${json['backers_count'] ?? json['investor_count'] ?? 0}') ?? 0;
+    final rawStatus = '${json['status'] ?? ''}'.replaceAll('_', ' ').trim();
+
+    final updates = rawUpdates
+        .whereType()
+        .map((u) => _ProjectUpdateItem.fromJson(Map<String, dynamic>.from(u)))
+        .toList();
+
+    return _FarmerProjectDetail(
+      id: int.tryParse('${json['id'] ?? 0}') ?? 0,
+      title: '${json['title'] ?? 'Untitled Project'}',
+      raisedAmount: raisedVal,
+      fundingGoal: goalVal,
+      progress: progressVal,
+      fundedPercent: pct,
+      statusLabel: rawStatus.isNotEmpty ? '$pct% • $rawStatus' : '$pct% Funded',
+      backersCount: backers,
+      cycleDuration: cycleMonths > 0 ? '$cycleMonths Months' : '6 Months',
+      projectedRoi: roiVal != null ? '$roiVal% / cycle' : '19.2% / cycle',
+      estHarvestYield: '${json['estimated_yield'] ?? '14.2 metric tons'}',
+      payoutDate: '${json['payout_date'] ?? 'Feb 18, 2027'}',
+      updates: updates,
+    );
+  }
+}
+
+class _ProjectUpdateItem {
+  const _ProjectUpdateItem({
+    required this.stage,
+    required this.date,
+    required this.detail,
+    this.photoTop,
+  });
+
+  final String stage;
+  final String date;
+  final String detail;
+  final double? photoTop;
+
+  factory _ProjectUpdateItem.fromJson(Map<String, dynamic> json) {
+    final createdAt = '${json['created_at'] ?? json['date'] ?? ''}';
+    final dateText = createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
+    return _ProjectUpdateItem(
+      stage: '${json['stage'] ?? json['title'] ?? 'Update'}',
+      date: dateText.isNotEmpty ? dateText : 'Recent',
+      detail: '${json['description'] ?? json['content'] ?? json['body'] ?? ''}',
+    );
+  }
+}
+
 class _FundingCard extends StatelessWidget {
-  const _FundingCard();
+  const _FundingCard({required this.project});
+
+  final _FarmerProjectDetail project;
 
   @override
   Widget build(BuildContext context) {
@@ -180,18 +419,18 @@ class _FundingCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Row(
+          Row(
             children: [
               Expanded(
                 child: _LabelPill(
                   icon: Icons.check_circle_outline,
-                  text: '100% Funded',
-                  background: Color(0xFFEAF4E9),
-                  foreground: Color(0xFF0D5E3C),
+                  text: project.statusLabel,
+                  background: const Color(0xFFEAF4E9),
+                  foreground: const Color(0xFF0D5E3C),
                 ),
               ),
-              SizedBox(width: 8),
-              Expanded(
+              const SizedBox(width: 8),
+              const Expanded(
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: _LabelPill(
@@ -205,13 +444,13 @@ class _FundingCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 17),
-          const Row(
+          Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Text(
-                  '\$10,000',
-                  style: TextStyle(
+                  '\$${project.raisedAmount.toStringAsFixed(0)}',
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 25,
                     height: 1,
@@ -220,14 +459,14 @@ class _FundingCard extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Flexible(
                 child: Padding(
-                  padding: EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
-                    'Goal \$10,000 • 24 backers',
+                    'Goal \$${project.fundingGoal.toStringAsFixed(0)} • ${project.backersCount} backers',
                     textAlign: TextAlign.right,
-                    style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+                    style: const TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                   ),
                 ),
               ),
@@ -236,11 +475,11 @@ class _FundingCard extends StatelessWidget {
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(7),
-            child: const LinearProgressIndicator(
-              value: 1,
+            child: LinearProgressIndicator(
+              value: project.progress,
               minHeight: 10,
-              backgroundColor: Color(0xFFEFF1EF),
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
+              backgroundColor: const Color(0xFFEFF1EF),
+              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
             ),
           ),
           const SizedBox(height: 16),
@@ -376,7 +615,9 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _ProgressTimeline extends StatelessWidget {
-  const _ProgressTimeline();
+  const _ProgressTimeline({required this.updates});
+
+  final List<_ProjectUpdateItem> updates;
 
   @override
   Widget build(BuildContext context) {
@@ -391,9 +632,9 @@ class _ProgressTimeline extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Farm progress timeline',
                   style: TextStyle(
@@ -404,8 +645,8 @@ class _ProgressTimeline extends StatelessWidget {
                 ),
               ),
               Text(
-                '3 updates',
-                style: TextStyle(
+                '${updates.length} ${updates.length == 1 ? 'update' : 'updates'}',
+                style: const TextStyle(
                   color: Color(0xFF5F6570),
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -414,40 +655,34 @@ class _ProgressTimeline extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 17),
-          const _ProgressEntry(
-            stage: 'Harvest Prep',
-            date: 'Dec 21, 2026',
-            detail:
-                'First drying racks filled. Moisture levels\n'
-                'tested at 14% across North Plot B.',
-            dotColor: Color(0xFF0D5E3C),
-            tagBackground: Color(0xFFFFEEE4),
-            tagForeground: Color(0xFF8B430A),
-            photoTop: 612,
-          ),
-          const _TimelineStem(height: 20),
-          const _ProgressEntry(
-            stage: 'Growth',
-            date: 'Nov 12, 2026',
-            detail:
-                'Organic fertilizer top-dressing completed\n'
-                'after steady November rains.',
-            dotColor: Color(0xFF0D5E3C),
-            tagBackground: Color(0xFFEAF4E9),
-            tagForeground: Color(0xFF0D5E3C),
-            photoTop: 805,
-          ),
-          const _TimelineStem(height: 20),
-          const _ProgressEntry(
-            stage: 'Planting',
-            date: 'Sep 18, 2026',
-            detail:
-                'All 4.5 hectares seeded with certified\n'
-                'hybrid maize and soy intercrop.',
-            dotColor: Color(0xFFBFC9C0),
-            tagBackground: Color(0xFFF0F2F2),
-            tagForeground: Color(0xFF68716D),
-          ),
+          if (updates.isEmpty)
+            const Text(
+              'No progress updates posted yet.',
+              style: TextStyle(color: Color(0xFF5F6570), fontSize: 13),
+            )
+          else
+            for (var i = 0; i < updates.length; i++) ...[
+              _ProgressEntry(
+                stage: updates[i].stage,
+                date: updates[i].date,
+                detail: updates[i].detail,
+                dotColor: i == updates.length - 1
+                    ? const Color(0xFFBFC9C0)
+                    : const Color(0xFF0D5E3C),
+                tagBackground: i == 0
+                    ? const Color(0xFFFFEEE4)
+                    : (i == updates.length - 1
+                        ? const Color(0xFFF0F2F2)
+                        : const Color(0xFFEAF4E9)),
+                tagForeground: i == 0
+                    ? const Color(0xFF8B430A)
+                    : (i == updates.length - 1
+                        ? const Color(0xFF68716D)
+                        : const Color(0xFF0D5E3C)),
+                photoTop: updates[i].photoTop,
+              ),
+              if (i != updates.length - 1) const _TimelineStem(height: 20),
+            ],
         ],
       ),
     );
