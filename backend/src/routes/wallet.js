@@ -1,4 +1,4 @@
-const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const express = require("express");
 const pool = require("../db");
 const { requireAuth } = require("../middleware/auth");
@@ -22,14 +22,6 @@ async function getCompletedBalance(userId) {
     [userId]
   );
   return Number(res.rows[0].balance);
-}
-
-function verifyPinValue(providedPin, storedPin) {
-  if (!providedPin || !storedPin) return false;
-  const a = String(providedPin);
-  const b = String(storedPin);
-  const shaOfProvided = crypto.createHash("sha256").update(a).digest("hex");
-  return a === b || shaOfProvided === b;
 }
 
 // GET /api/wallet/history - balance + transaction history
@@ -129,9 +121,11 @@ router.post("/withdraw", requireAuth, async (req, res, next) => {
     }
 
     const userRow = userRes.rows[0];
-    const storedPin = userRow.wallet_pin ?? userRow.pin_hash ?? userRow.pin ?? null;
+    const pinOk =
+      userRow.wallet_pin_hash &&
+      (await bcrypt.compare(String(pin), userRow.wallet_pin_hash));
 
-    if (!verifyPinValue(pin, storedPin)) {
+    if (!pinOk) {
       await client.query("ROLLBACK");
       return res.status(401).json({ error: "Invalid wallet PIN" });
     }
