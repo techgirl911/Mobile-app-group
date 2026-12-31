@@ -1,3 +1,10 @@
+const { requireAuth, requireRole, requireKyc } = require("../middleware/auth");
+
+router.post("/", requireAuth, requireRole("farmer"), requireKyc, async (req, res) => {
+  const farmerId = req.user.id;
+  // ...rest of his code
+});
+
 const crypto = require("crypto");
 const express = require("express");
 const pool = require("../db");

@@ -1,3 +1,10 @@
+const { requireAuth, requireRole, requireKyc } = require("../middleware/auth");
+
+router.post("/", requireAuth, requireRole("farmer"), requireKyc, async (req, res) => {
+  const farmerId = req.user.id;
+  // ...rest of his code
+});
+
 const express = require("express");
 const pool = require("../db");
 
@@ -7,7 +14,6 @@ function resolveUserId(req) {
   return req.user?.id || req.body?.user_id || req.body?.farmer_id || req.query?.user_id || null;
 }
 
-// GET /api/projects - list projects (optional ?status=funding or ?category=...)
 router.get("/", async (req, res, next) => {
   try {
     const { status, category } = req.query;
