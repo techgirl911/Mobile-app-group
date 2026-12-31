@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'otp_verification.dart';
 
 enum RegistrationRole { investor, farmer }
@@ -16,6 +17,34 @@ class RegistrationScreen extends StatefulWidget {
 class _RegistrationScreenState extends State<RegistrationScreen> {
   bool _passwordVisible = false;
   bool _phoneSelected = true;
+
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  Future<void> _createAccount() async {
+    final login = (_phoneSelected ? _phone : _email).text.trim();
+    try {
+      await Api.register(
+        fullName: _name.text.trim(),
+        login: login,
+        password: _password.text,
+        role: widget.role.name,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const OtpVerificationScreen(),
+          settings: RouteSettings(arguments: login),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +192,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    _textField('Amara Ndiaye'),
+                    _textField(_name, 'Amara Ndiaye'),
                     const SizedBox(height: 7),
                     const Text(
                       'Matches your national ID for fast KYC verification',
@@ -215,12 +244,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Expanded(child: _textField('6  74  28  91  04')),
+                            Expanded(child: _textField(_phone, '674289104')),
                           ],
                         ),
                       )
                     else
-                      _textField('amara@example.com'),
+                      _textField(_email, 'amara@example.com'),
                     const SizedBox(height: 8),
                     const Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,7 +287,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       height: 54,
                       child: TextField(
                         obscureText: !_passwordVisible,
-                        controller: TextEditingController(text: '12345678'),
+                        controller: _password,
                         style: const TextStyle(
                           color: Color(0xFF17202D),
                           fontSize: 16,
@@ -329,13 +358,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 height: 56,
                 child: ElevatedButton(
                   key: const ValueKey('registration-create-account'),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const OtpVerificationScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: _createAccount,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -371,17 +394,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  Widget _textField(String value) {
+  Widget _textField(TextEditingController controller, String hint) {
     return SizedBox(
       height: 54,
       child: TextField(
-        controller: TextEditingController(text: value),
+        controller: controller,
         style: const TextStyle(
           color: Color(0xFF17202D),
           fontSize: 15,
           letterSpacing: 1,
         ),
-        decoration: _inputDecoration(),
+        decoration: _inputDecoration().copyWith(hintText: hint),
       ),
     );
   }
