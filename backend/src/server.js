@@ -20,7 +20,10 @@ app.use("/api/auth", require("./routes/auth"));
 app.use("/api/profile", require("./routes/profile"));
 app.use("/api/kyc", require("./routes/kyc"));
 app.use("/api/admin", require("./routes/admin"));
-// Yves adds his routes here: projects, updates, investments, wallet
+app.use("/api/projects", require("./routes/projects"));
+app.use("/api/updates", require("./routes/updates"));
+app.use("/api/investments", require("./routes/investments"));
+app.use("/api/wallet", require("./routes/wallet"));
 
 // Catches errors from all routes
 app.use((err, req, res, next) => {
