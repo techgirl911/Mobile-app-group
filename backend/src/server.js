@@ -2,6 +2,10 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 
+if (!process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET is missing. Add it to backend/.env");
+}
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -10,6 +14,21 @@ app.use(express.json());
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok", message: "Backend is running" });
+});
+
+app.use("/api/auth", require("./routes/auth"));
+app.use("/api/profile", require("./routes/profile"));
+app.use("/api/kyc", require("./routes/kyc"));
+app.use("/api/admin", require("./routes/admin"));
+// Yves adds his routes here: projects, updates, investments, wallet
+
+// Catches errors from all routes
+app.use((err, req, res, next) => {
+  const status = err.status || (err.name === "MulterError" ? 400 : 500);
+  if (status === 500) console.error(err);
+  res.status(status).json({
+    error: status === 500 ? "Something went wrong" : err.message,
+  });
 });
 
 app.listen(PORT, () => {
