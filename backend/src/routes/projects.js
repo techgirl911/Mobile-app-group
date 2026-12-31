@@ -30,6 +30,13 @@ function extractUploadedFiles(req) {
   return files;
 }
 
+function buildMediaUrl(file) {
+  if (file?.filename) {
+    return `/uploads/media/${file.filename}`;
+  }
+  return file?.url || file?.secure_url || null;
+}
+
 // GET /api/projects - public list (hides 'draft' and 'rejected' projects)
 router.get("/", async (req, res, next) => {
   try {
@@ -70,7 +77,7 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// GET /api/projects/:id - view project details + media + updates
+// GET /api/projects/:id - view project details + media + updates (hides 'draft' and 'rejected')
 router.get("/:id", async (req, res, next) => {
   try {
     const projectId = Number(req.params.id);
@@ -88,7 +95,7 @@ router.get("/:id", async (req, res, next) => {
        FROM public.projects p
        LEFT JOIN public.users u ON u.id = p.farmer_id
        LEFT JOIN public.investments i ON i.project_id = p.id
-       WHERE p.id = $1
+       WHERE p.id = $1 AND p.status NOT IN ('draft', 'rejected')
        GROUP BY p.id, u.full_name, u.city`,
       [projectId]
     );
@@ -186,7 +193,8 @@ router.post(
 
       const uploadedFiles = extractUploadedFiles(req);
       for (const file of uploadedFiles) {
-        const fileUrl = file.path || file.secure_url || file.url || `/uploads/${file.filename}`;
+        const fileUrl = buildMediaUrl(file);
+        if (!fileUrl) continue;
         const mediaType = file.mimetype && file.mimetype.startsWith("video/") ? "video" : "photo";
         const mediaRow = await pool.query(
           "INSERT INTO public.project_media (project_id, media_type, url) VALUES ($1, $2, $3) RETURNING *",

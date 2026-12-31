@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is missing. Add it to backend/.env");
@@ -11,6 +12,9 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+
+// Farm photos and videos only. Never share uploads/kyc (ID cards).
+app.use("/uploads/media", express.static(path.join(__dirname, "../uploads/media")));
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok", message: "Backend is running" });

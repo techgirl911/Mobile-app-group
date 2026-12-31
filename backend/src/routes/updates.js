@@ -29,7 +29,10 @@ function resolveUploadedPhotoUrl(req, fallbackPhotoUrl) {
       : null);
 
   if (file) {
-    return file.path || file.secure_url || file.url || `/uploads/${file.filename}`;
+    if (file.filename) {
+      return `/uploads/media/${file.filename}`;
+    }
+    return file.url || file.secure_url || fallbackPhotoUrl || null;
   }
   return fallbackPhotoUrl || null;
 }
