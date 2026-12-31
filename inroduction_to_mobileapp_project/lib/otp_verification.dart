@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'farmer_kyc.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -27,13 +28,25 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     super.dispose();
   }
 
+  Future<void> _verify(String login) async {
+    final code = _controllers.map((c) => c.text).join();
+    try {
+      await Api.verifyOtp(login, code);
+      if (!mounted) return;
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const FarmerKycScreen()));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    const code = ['4', '8', '2', '9', '1', '5'];
-
-    for (var i = 0; i < code.length; i++) {
-      _controllers[i].text = code[i];
-    }
+    // The phone or email sent here by the previous screen
+    final login = ModalRoute.of(context)?.settings.arguments as String? ?? '';
 
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
@@ -86,9 +99,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Sent via SMS to +237 6 74 28 91 04',
-                style: TextStyle(color: Color(0xFF5F6570), fontSize: 15),
+              Text(
+                'Sent to $login',
+                style: const TextStyle(color: Color(0xFF5F6570), fontSize: 15),
               ),
               const SizedBox(height: 24),
               Container(
@@ -184,71 +197,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 15),
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFE1E6E3),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F7F5),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle_outline,
-                            size: 18,
-                            color: Color(0xFF0D715C),
-                          ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Code verified! Your device is now trusted.',
-                              style: TextStyle(
-                                color: Color(0xFF17202D),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        Text(
-                          'Feedback state:',
-                          style: TextStyle(
-                            color: Color(0xFF5F6570),
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          'Verified',
-                          style: TextStyle(
-                            color: Color(0xFF0D715C),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Invalid',
-                          style: TextStyle(
-                            color: Color(0xFF5F6570),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ),
@@ -258,13 +206,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 height: 56,
                 child: ElevatedButton(
                   key: const ValueKey('otp-to-kyc'),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const FarmerKycScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: () => _verify(login),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -273,17 +215,17 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.verified_user_outlined, size: 20),
-                      const SizedBox(width: 8),
+                      Icon(Icons.verified_user_outlined, size: 20),
+                      SizedBox(width: 8),
                       Flexible(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
                             'Continue to Mandatory KYC',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                             ),

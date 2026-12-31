@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'registration.dart';
+import 'sign_in.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -117,22 +118,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       const SizedBox(height: 13),
                       Center(
-                        child: RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                              color: Color(0xFF5F6570),
-                              fontSize: 15,
-                            ),
-                            children: [
-                              TextSpan(text: 'Already have an account? '),
-                              TextSpan(
-                                text: 'Sign in',
-                                style: TextStyle(
-                                  color: Color(0xFF075E4D),
-                                  fontWeight: FontWeight.w700,
-                                ),
+                        child: GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SignInScreen(),
                               ),
-                            ],
+                            );
+                          },
+                          child: RichText(
+                            text: const TextSpan(
+                              style: TextStyle(
+                                color: Color(0xFF5F6570),
+                                fontSize: 15,
+                              ),
+                              children: [
+                                TextSpan(text: 'Already have an account? '),
+                                TextSpan(
+                                  text: 'Sign in',
+                                  style: TextStyle(
+                                    color: Color(0xFF075E4D),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

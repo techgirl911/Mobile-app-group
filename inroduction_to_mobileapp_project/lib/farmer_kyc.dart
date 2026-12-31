@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:image_picker/image_picker.dart';
+
+import 'api_service.dart';
+import 'farmer_dashboard.dart';
 import 'kyc_verification_status.dart';
+import 'project_discovery_feed.dart';
 
 class FarmerKycScreen extends StatefulWidget {
   const FarmerKycScreen({super.key});
@@ -10,7 +15,84 @@ class FarmerKycScreen extends StatefulWidget {
 }
 
 class _FarmerKycScreenState extends State<FarmerKycScreen> {
-  bool _selfieCaptured = false;
+  XFile? _front;
+  XFile? _back;
+  XFile? _selfie;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _skipIfAlreadySubmitted();
+  }
+
+  // Returning users shouldn't upload their ID again
+  Future<void> _skipIfAlreadySubmitted() async {
+    if (Api.token == null) return;
+    try {
+      final data = await Api.get('/kyc/status');
+      final status = data['status'];
+      if (!mounted) return;
+      Widget? next;
+      if (status == 'pending' || status == 'flagged') {
+        next = const KycVerificationStatusScreen();
+      } else if (status == 'approved') {
+        next = Api.user?['role'] == 'farmer'
+            ? const FarmerDashboardScreen(kycPending: false)
+            : const ProjectDiscoveryFeedScreen();
+      }
+      if (next == null) return;
+      Navigator.of(context)
+          .pushReplacement(MaterialPageRoute<void>(builder: (_) => next!));
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _pick(ImageSource source, void Function(XFile) save) async {
+    final file = await ImagePicker().pickImage(
+      source: source,
+      maxWidth: 1600,
+      imageQuality: 85,
+      preferredCameraDevice: CameraDevice.front,
+    );
+    if (file != null && mounted) setState(() => save(file));
+  }
+
+  Future<void> _submit() async {
+    final front = _front, back = _back, selfie = _selfie;
+    if (front == null || back == null || selfie == null) {
+      _message('Add the ID front, ID back and your selfie');
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await Api.upload(
+        '/kyc',
+        fields: {'documentType': 'national_id'},
+        files: {
+          'front': (await front.readAsBytes(), front.name),
+          'back': (await back.readAsBytes(), back.name),
+          'selfie': (await selfie.readAsBytes(), selfie.name),
+        },
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const KycVerificationStatusScreen(),
+        ),
+      );
+    } on ApiException catch (e) {
+      _message(e.message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,31 +173,33 @@ class _FarmerKycScreenState extends State<FarmerKycScreen> {
                   child: Column(
                     children: [
                       _DocumentCard(
-                        active: true,
+                        active: _front != null,
                         step: 'Step 1 of 3',
                         title: 'Government ID\n(Front)',
                         icon: Icons.badge_outlined,
                         iconColor: const Color(0xFF0D715C),
-                        status: 'Uploaded',
-                        fileName: 'cni_front_samuel.jpg',
-                        onTap: () {},
+                        status: _front != null ? 'Selected' : 'Required',
+                        fileName: _front?.name,
+                        onTap: () =>
+                            _pick(ImageSource.gallery, (f) => _front = f),
                       ),
                       const SizedBox(height: 14),
                       _DocumentCard(
-                        active: false,
+                        active: _back != null,
                         step: 'Step 2 of 3',
                         title: 'Government ID (Back)',
                         icon: Icons.credit_card_outlined,
                         iconColor: const Color(0xFF26332F),
-                        status: 'Required',
-                        onTap: () {},
+                        status: _back != null ? 'Selected' : 'Required',
+                        fileName: _back?.name,
+                        onTap: () =>
+                            _pick(ImageSource.gallery, (f) => _back = f),
                       ),
                       const SizedBox(height: 14),
                       _SelfieCard(
-                        captured: _selfieCaptured,
-                        onCapture: () {
-                          setState(() => _selfieCaptured = !_selfieCaptured);
-                        },
+                        captured: _selfie != null,
+                        onCapture: () =>
+                            _pick(ImageSource.camera, (f) => _selfie = f),
                       ),
                     ],
                   ),
@@ -127,13 +211,7 @@ class _FarmerKycScreenState extends State<FarmerKycScreen> {
                 height: 48,
                 child: ElevatedButton(
                   key: const ValueKey('farmer-kyc-submit'),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const KycVerificationStatusScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: _sending ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
@@ -312,7 +390,7 @@ class _DocumentCard extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Tap to upload back of ID',
+                      'Tap to upload',
                       style: TextStyle(
                         color: Color(0xFF17202D),
                         fontSize: 13,
@@ -415,7 +493,7 @@ class _SelfieCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    captured ? 'Selfie captured' : 'Camera permission granted',
+                    captured ? 'Selfie captured' : 'No selfie yet',
                     style: const TextStyle(
                       color: Color(0xFF0D715C),
                       fontSize: 12,
