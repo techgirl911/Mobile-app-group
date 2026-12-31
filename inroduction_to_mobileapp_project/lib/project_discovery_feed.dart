@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'investor_bottom_nav.dart';
 import 'investor_portfolio_dashboard.dart';
 import 'profile_payout_settings.dart';
@@ -25,48 +26,65 @@ class _ProjectDiscoveryFeedScreenState
     'Fisheries',
     'Beekeeping',
   ];
+
   String _selectedCategory = 'All';
   String _search = '';
+
+  List<_DiscoveryProject> _projects = [];
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProjects();
+  }
+
+  Future<void> _loadProjects() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final data = await Api.get('/projects');
+      final rawList = data is Map && data['projects'] is List
+          ? data['projects'] as List<dynamic>
+          : <dynamic>[];
+
+      final loaded = rawList
+          .whereType<Map<String, dynamic>>()
+          .map(_DiscoveryProject.fromJson)
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _projects = loaded;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   List<_DiscoveryProject> get _visibleProjects {
     return _projects.where((project) {
       final matchesCategory =
-          _selectedCategory == 'All' || project.category == _selectedCategory;
+          _selectedCategory == 'All' ||
+          project.category.toLowerCase() == _selectedCategory.toLowerCase();
       final query = _search.trim().toLowerCase();
       final matchesSearch =
           query.isEmpty ||
           project.name.toLowerCase().contains(query) ||
-          project.region.toLowerCase().contains(query);
+          project.region.toLowerCase().contains(query) ||
+          project.farmer.toLowerCase().contains(query);
       return matchesCategory && matchesSearch;
     }).toList();
   }
-
-  static const _projects = [
-    _DiscoveryProject(
-      name: 'Mbalmayo Cocoa Expansion',
-      farmer: 'Samuel Tabi',
-      region: 'Centre Region',
-      cycle: '6 mos cycle',
-      raised: '\$8,450',
-      goal: '\$10,000',
-      funded: '85% • 9 days left',
-      progress: 0.85,
-      category: 'Crops',
-      imageTop: 213,
-    ),
-    _DiscoveryProject(
-      name: 'Douala Free-Range Poultry',
-      farmer: 'Clarisse Mbarga',
-      region: 'Littoral',
-      cycle: '4 mos cycle',
-      raised: '\$3,100',
-      goal: '\$5,000',
-      funded: '62% • 14 days left',
-      progress: 0.62,
-      category: 'Poultry',
-      imageTop: 526,
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -150,44 +168,95 @@ class _ProjectDiscoveryFeedScreenState
               ),
             ),
             const SizedBox(height: 25),
-            Expanded(
-              child: _visibleProjects.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No matching projects found.',
-                        style: TextStyle(
-                          color: Color(0xFF5F6570),
-                          fontSize: 14,
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                      itemCount: _visibleProjects.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 16),
-                      itemBuilder: (context, index) {
-                        final project = _visibleProjects[index];
-                        return _DiscoveryProjectCard(
-                          project: project,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    const ProjectDetailKycPendingScreen(),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
-            ),
+            Expanded(child: _buildBody()),
           ],
         ),
       ),
       bottomNavigationBar: InvestorBottomNavigationBar(
         selectedTab: InvestorNavTab.discover,
         onSelected: _onNavigationSelected,
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF0D5E3C)),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF5F6570),
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _loadProjects,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D5E3C),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_visibleProjects.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadProjects,
+        color: const Color(0xFF0D5E3C),
+        child: ListView(
+          children: const [
+            SizedBox(height: 100),
+            Center(
+              child: Text(
+                'No matching projects found.',
+                style: TextStyle(
+                  color: Color(0xFF5F6570),
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadProjects,
+      color: const Color(0xFF0D5E3C),
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        itemCount: _visibleProjects.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 16),
+        itemBuilder: (context, index) {
+          final project = _visibleProjects[index];
+          return _DiscoveryProjectCard(
+            project: project,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ProjectDetailKycPendingScreen(),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -338,6 +407,7 @@ class _CategoryChip extends StatelessWidget {
 
 class _DiscoveryProject {
   const _DiscoveryProject({
+    required this.id,
     required this.name,
     required this.farmer,
     required this.region,
@@ -347,9 +417,9 @@ class _DiscoveryProject {
     required this.funded,
     required this.progress,
     required this.category,
-    required this.imageTop,
   });
 
+  final int id;
   final String name;
   final String farmer;
   final String region;
@@ -359,7 +429,28 @@ class _DiscoveryProject {
   final String funded;
   final double progress;
   final String category;
-  final double imageTop;
+
+  factory _DiscoveryProject.fromJson(Map<String, dynamic> json) {
+    final raisedVal = double.tryParse('${json['raised_amount'] ?? 0}') ?? 0;
+    final goalVal = double.tryParse('${json['funding_goal'] ?? 0}') ?? 0;
+    final progressVal = goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
+    final pct = (progressVal * 100).round();
+    final cycleMonths = json['cycle_months'] ?? 0;
+    final status = '${json['status'] ?? ''}'.replaceAll('_', ' ');
+
+    return _DiscoveryProject(
+      id: int.tryParse('${json['id'] ?? 0}') ?? 0,
+      name: '${json['title'] ?? 'Untitled Project'}',
+      farmer: '${json['farmer_name'] ?? 'Farmer'}',
+      region: '${json['location'] ?? json['farmer_city'] ?? 'Unknown'}',
+      cycle: '$cycleMonths mos cycle',
+      raised: '\$${raisedVal.toStringAsFixed(0)}',
+      goal: '\$${goalVal.toStringAsFixed(0)}',
+      funded: status.isNotEmpty ? '$pct% • $status' : '$pct%',
+      progress: progressVal,
+      category: '${json['category'] ?? 'Crops'}',
+    );
+  }
 }
 
 class _DiscoveryProjectCard extends StatelessWidget {
@@ -381,7 +472,23 @@ class _DiscoveryProjectCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _ReferenceFeedPhoto(imageTop: project.imageTop),
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
+              child: Container(
+                height: 156,
+                width: double.infinity,
+                color: const Color(0xFFEAF4E9),
+                child: const Center(
+                  child: Icon(
+                    Icons.eco_outlined,
+                    size: 48,
+                    color: Color(0xFF0D5E3C),
+                  ),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
               child: Column(
@@ -444,60 +551,6 @@ class _DiscoveryProjectCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ReferenceFeedPhoto extends StatelessWidget {
-  const _ReferenceFeedPhoto({required this.imageTop});
-
-  final double imageTop;
-
-  static const _source = 'lib/assets/project discovery feed screen.png';
-  static const _sourceWidth = 390.0;
-  static const _sourceHeight = 916.0;
-  static const _sourceLeft = 20.0;
-  static const _sourcePhotoWidth = 350.0;
-  static const _sourcePhotoHeight = 176.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxWidth / _sourcePhotoWidth;
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: SizedBox(
-            height: _sourcePhotoHeight * scale,
-            width: double.infinity,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: -_sourceLeft * scale,
-                  top: -imageTop * scale,
-                  width: _sourceWidth * scale,
-                  height: _sourceHeight * scale,
-                  child: Image.asset(
-                    _source,
-                    fit: BoxFit.fill,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const ColoredBox(
-                          color: Color(0xFF4B7543),
-                          child: Center(
-                            child: Icon(
-                              Icons.image_not_supported_outlined,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
