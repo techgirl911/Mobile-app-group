@@ -479,7 +479,7 @@ class _WalletTransaction {
         rawAmount > 0;
 
     final absVal = rawAmount.abs().toStringAsFixed(2);
-    final formattedAmount = isCredit ? '+\$$absVal' : '-\$${absVal}';
+    final formattedAmount = isCredit ? '+\$$absVal' : '-\$$absVal';
 
     final rawDate = '${json['created_at'] ?? json['date'] ?? ''}';
     final shortDate = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
