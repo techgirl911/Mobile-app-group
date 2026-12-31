@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const express = require("express");
 const pool = require("../db");
+const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -40,8 +41,8 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// POST /api/updates - create a farm progress update (idempotent via client_uuid)
-router.post("/", async (req, res, next) => {
+// POST /api/updates - create a farm progress update (project owner only, idempotent via client_uuid)
+router.post("/", requireAuth, async (req, res, next) => {
   try {
     const { project_id, stage, caption, photo_url = null, client_uuid } = req.body;
     const pid = Number(project_id);
@@ -56,6 +57,18 @@ router.post("/", async (req, res, next) => {
       return res.status(400).json({
         error: `Invalid stage. Allowed values: ${VALID_STAGES.join(", ")}`,
       });
+    }
+
+    const projectRes = await pool.query(
+      "SELECT id, farmer_id FROM public.projects WHERE id = $1",
+      [pid]
+    );
+    if (projectRes.rows.length === 0) {
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    if (String(projectRes.rows[0].farmer_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: "Only the project owner can post updates" });
     }
 
     const uuidToUse = client_uuid || crypto.randomUUID();

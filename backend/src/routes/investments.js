@@ -1,21 +1,15 @@
 const express = require("express");
 const pool = require("../db");
+const { requireAuth, requireRole, requireKyc } = require("../middleware/auth");
 
 const router = express.Router();
 
 const ALLOWED_METHODS = ["wallet", "mtn_momo", "orange_money"];
 
-function resolveInvestorId(req) {
-  return req.user?.id || req.body?.investor_id || req.body?.user_id || req.query?.user_id || req.query?.investor_id || null;
-}
-
 // GET /api/investments/portfolio - investor portfolio with project details
-router.get("/portfolio", async (req, res, next) => {
+router.get("/portfolio", requireAuth, async (req, res, next) => {
   try {
-    const investorId = Number(resolveInvestorId(req));
-    if (!Number.isInteger(investorId) || investorId <= 0) {
-      return res.status(400).json({ error: "Valid investor_id / user_id or authenticated user is required" });
-    }
+    const investorId = req.user.id;
 
     const result = await pool.query(
       `SELECT
@@ -56,16 +50,16 @@ router.get("/portfolio", async (req, res, next) => {
 });
 
 // POST /api/investments - invest in a project using share_price * shares
-router.post("/", async (req, res, next) => {
+router.post("/", requireAuth, requireRole("investor"), requireKyc, async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const investorId = Number(resolveInvestorId(req));
+    const investorId = req.user.id;
     const projectId = Number(req.body?.project_id);
     const shares = Number(req.body?.shares);
     const paymentMethod = req.body?.payment_method || "wallet";
 
-    if (!Number.isInteger(investorId) || investorId <= 0 || !Number.isInteger(projectId) || projectId <= 0) {
-      return res.status(400).json({ error: "Valid investor_id and project_id are required" });
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return res.status(400).json({ error: "Valid project_id is required" });
     }
 
     if (!Number.isInteger(shares) || shares <= 0) {
@@ -99,7 +93,30 @@ router.post("/", async (req, res, next) => {
     }
 
     const amount = Number(project.share_price) * shares;
-    const status = paymentMethod === "wallet" ? "escrowed" : "pending";
+
+    // Prevent overfunding past the project's funding_goal
+    const raisedRes = await client.query(
+      `SELECT COALESCE(SUM(amount), 0) AS raised
+       FROM public.investments
+       WHERE project_id = $1 AND status IN ('escrowed', 'settled')`,
+      [projectId]
+    );
+    const currentRaised = Number(raisedRes.rows[0].raised);
+    const fundingGoal = Number(project.funding_goal);
+
+    if (currentRaised + amount > fundingGoal) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "Investment exceeds project funding goal",
+        funding_goal: fundingGoal,
+        current_raised: currentRaised,
+        remaining: Math.max(0, fundingGoal - currentRaised),
+        requested: amount,
+      });
+    }
+
+    // Simulated MoMo/Orange escrow so funds are escrowed immediately
+    const status = "escrowed";
 
     if (paymentMethod === "wallet") {
       // Compute current wallet balance from completed transactions
@@ -140,9 +157,23 @@ router.post("/", async (req, res, next) => {
       [projectId, investorId, shares, amount, paymentMethod, status]
     );
 
+    // Automatically mark project as funded once the goal is reached
+    const newRaised = currentRaised + amount;
+    let updatedProjectStatus = project.status;
+    if (newRaised >= fundingGoal) {
+      await client.query(
+        "UPDATE public.projects SET status = 'funded' WHERE id = $1",
+        [projectId]
+      );
+      updatedProjectStatus = "funded";
+    }
+
     await client.query("COMMIT");
 
-    return res.status(201).json({ investment: invRes.rows[0] });
+    return res.status(201).json({
+      investment: invRes.rows[0],
+      project_status: updatedProjectStatus,
+    });
   } catch (err) {
     await client.query("ROLLBACK");
     return next(err);

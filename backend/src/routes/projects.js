@@ -1,11 +1,8 @@
 const express = require("express");
 const pool = require("../db");
+const { requireAuth, requireRole, requireKyc } = require("../middleware/auth");
 
 const router = express.Router();
-
-function resolveUserId(req) {
-  return req.user?.id || req.body?.user_id || req.body?.farmer_id || req.query?.user_id || null;
-}
 
 // GET /api/projects - list projects (optional ?status=funding or ?category=...)
 router.get("/", async (req, res, next) => {
@@ -94,10 +91,10 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-// POST /api/projects - create a project (starts as 'draft' by default)
-router.post("/", async (req, res, next) => {
+// POST /api/projects - create a project (farmer + approved KYC required)
+router.post("/", requireAuth, requireRole("farmer"), requireKyc, async (req, res, next) => {
   try {
-    const farmerId = resolveUserId(req);
+    const farmerId = req.user.id;
     const {
       title,
       category,
@@ -112,9 +109,9 @@ router.post("/", async (req, res, next) => {
       media = [],
     } = req.body;
 
-    if (!farmerId || !title || !category || !location || !funding_goal || !cycle_months) {
+    if (!title || !category || !location || !funding_goal || !cycle_months) {
       return res.status(400).json({
-        error: "farmer_id (or auth user), title, category, location, funding_goal, and cycle_months are required",
+        error: "title, category, location, funding_goal, and cycle_months are required",
       });
     }
 
