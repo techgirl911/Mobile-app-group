@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+import 'otp_verification.dart';
+
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
 
@@ -10,6 +13,36 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   bool _phoneSelected = true;
   bool _passwordVisible = false;
+
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendCode() async {
+    final login = (_phoneSelected ? _phone : _email).text.trim();
+    try {
+      await Api.signIn(login, _password.text);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const OtpVerificationScreen(),
+          settings: RouteSettings(arguments: login),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,20 +199,23 @@ class _SignInScreenState extends State<SignInScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: TextField(
-                                    controller: TextEditingController(
-                                      text: '6  74  28  91  04',
-                                    ),
+                                    controller: _phone,
+                                    keyboardType: TextInputType.phone,
                                     style: const TextStyle(
                                       color: Color(0xFF17202D),
                                       fontSize: 15,
                                       letterSpacing: 1,
                                     ),
-                                    decoration: _inputDecoration(),
+                                    decoration: _inputDecoration().copyWith(
+                                      hintText: '674289104',
+                                    ),
                                   ),
                                 ),
                               ],
                             )
                           : TextField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
                               decoration: _inputDecoration().copyWith(
                                 hintText: 'amara@example.com',
                               ),
@@ -196,7 +232,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 160),
+                        const Spacer(),
                         GestureDetector(
                           onTap: () {},
                           child: const Text(
@@ -215,7 +251,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       height: 54,
                       child: TextField(
                         obscureText: !_passwordVisible,
-                        controller: TextEditingController(text: '12345678'),
+                        controller: _password,
                         style: const TextStyle(
                           color: Color(0xFF17202D),
                           fontSize: 16,
@@ -279,7 +315,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: () {},
+                  onPressed: _sendCode,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
                     foregroundColor: Colors.white,
