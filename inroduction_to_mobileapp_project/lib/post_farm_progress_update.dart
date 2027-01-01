@@ -85,8 +85,8 @@ class _PostFarmProgressUpdateScreenState
       if (_photoBytes != null && _photoName != null) {
         final fields = <String, String>{
           if (widget.projectId != null) 'project_id': '${widget.projectId}',
-          'stage': _selectedStage,
-          'description': description,
+          'stage': _selectedStage.toLowerCase(),
+          'caption': description,
         };
         await Api.upload(
           '/updates',
@@ -98,8 +98,8 @@ class _PostFarmProgressUpdateScreenState
       } else {
         final payload = <String, dynamic>{
           if (widget.projectId != null) 'project_id': widget.projectId,
-          'stage': _selectedStage,
-          'description': description,
+          'stage': _selectedStage.toLowerCase(),
+          'caption': description,
         };
         await Api.post('/updates', payload);
       }

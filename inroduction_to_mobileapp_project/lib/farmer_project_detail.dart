@@ -391,7 +391,7 @@ class _ProjectUpdateItem {
     return _ProjectUpdateItem(
       stage: '${json['stage'] ?? json['title'] ?? 'Update'}',
       date: dateText.isNotEmpty ? dateText : 'Recent',
-      detail: '${json['description'] ?? json['content'] ?? json['body'] ?? ''}',
+      detail: '${json['caption'] ?? json['description'] ?? json['content'] ?? json['body'] ?? ''}',
       photoUrl: resolvedPhoto,
     );
   }
