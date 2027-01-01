@@ -334,7 +334,7 @@ class _FarmerProjectDetail {
         goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
     final pct = (progressVal * 100).round();
     final cycleMonths = int.tryParse('${json['cycle_months'] ?? 0}') ?? 0;
-    final roiVal = json['expected_roi'] ?? json['estimated_roi'];
+    final roiVal = json['projected_roi'];
     final backers = int.tryParse(
           '${json['backers_count'] ?? json['investor_count'] ?? 0}',
         ) ??
@@ -355,10 +355,10 @@ class _FarmerProjectDetail {
       fundedPercent: pct,
       statusLabel: rawStatus.isNotEmpty ? '$pct% • $rawStatus' : '$pct% Funded',
       backersCount: backers,
-      cycleDuration: cycleMonths > 0 ? '$cycleMonths Months' : '6 Months',
-      projectedRoi: roiVal != null ? '$roiVal% / cycle' : '19.2% / cycle',
-      estHarvestYield: '${json['estimated_yield'] ?? '14.2 metric tons'}',
-      payoutDate: '${json['payout_date'] ?? 'Feb 18, 2027'}',
+      cycleDuration: cycleMonths > 0 ? '$cycleMonths Months' : 'n/a',
+      projectedRoi: roiVal != null ? '$roiVal% / cycle' : 'n/a',
+      estHarvestYield: '${json['estimated_yield'] ?? 'n/a'}',
+      payoutDate: '${json['payout_date'] ?? 'n/a'}'.split('T').first,
       updates: updates,
     );
   }
@@ -475,39 +475,6 @@ class _FundingCard extends StatelessWidget {
               minHeight: 10,
               backgroundColor: const Color(0xFFEFF1EF),
               valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF4F8F4),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Tranche 2 (\$4,000) released to\nMoMo',
-                    style: TextStyle(
-                      color: Color(0xFF0D5E3C),
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 8),
-                Text(
-                  '80%\ndisbursed',
-                  style: TextStyle(
-                    color: Color(0xFF0D5E3C),
-                    fontSize: 12,
-                    height: 1.35,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
             ),
           ),
         ],
