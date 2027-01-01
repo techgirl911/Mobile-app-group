@@ -81,6 +81,54 @@ class _ProfilePayoutSettingsScreenState
     await _load();
   });
 
+  Future<void> _setPin() async {
+    final pin = TextEditingController();
+    final password = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Wallet PIN'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: pin,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: const InputDecoration(labelText: 'New 4-digit PIN'),
+            ),
+            TextField(
+              controller: password,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Your account password',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await Api.post('/profile/wallet-pin', {
+        'pin': pin.text,
+        'password': password.text,
+      });
+      _message('Wallet PIN saved');
+    });
+  }
+
   Future<void> _addNumber(_PayoutMethod method) async {
     final number = TextEditingController();
     final confirmed = await showDialog<bool>(
@@ -170,6 +218,12 @@ class _ProfilePayoutSettingsScreenState
                 accounts: _accounts,
                 onSelect: _makePrimary,
                 onAddMethod: _showAddMethodSheet,
+              ),
+              const SizedBox(height: 14),
+              TextButton.icon(
+                onPressed: _setPin,
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Set wallet PIN'),
               ),
             ],
           ),

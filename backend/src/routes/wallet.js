@@ -34,8 +34,15 @@ router.get("/history", requireAuth, async (req, res, next) => {
       [userId]
     );
 
+    const escrowRes = await pool.query(
+      `SELECT COALESCE(SUM(amount), 0) AS total FROM public.investments
+       WHERE investor_id = $1 AND status = 'escrowed'`,
+      [userId]
+    );
+
     return res.json({
       balance,
+      escrow_locked: Number(escrowRes.rows[0].total),
       transactions: txRes.rows,
     });
   } catch (err) {
