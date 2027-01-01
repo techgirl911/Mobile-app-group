@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api_service.dart';
 import 'admin_console_sidebar.dart';
 import 'admin_harvest_settlement_calculator.dart';
 import 'admin_kyc_review_queue.dart';
@@ -15,16 +16,59 @@ class AdminProjectApprovalQueueScreen extends StatefulWidget {
 
 class _AdminProjectApprovalQueueScreenState
     extends State<AdminProjectApprovalQueueScreen> {
-  final List<_ProjectPitch> _projects = List.of(_initialProjects);
-  String _selectedId = 'mbalmayo';
+  final List<_ProjectPitch> _projects = [];
+  String _selectedId = '';
   bool _showApproved = false;
-  int _approvedCount = 18;
 
-  _ProjectPitch get _selectedProject {
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await Api.get('/admin/projects') as List;
+      if (!mounted) return;
+      setState(() {
+        _projects
+          ..clear()
+          ..addAll(data.map((j) => _ProjectPitch.fromJson(j)));
+        if (!_visibleProjects.any((p) => p.id == _selectedId)) {
+          _selectedId = _visibleProjects.isEmpty
+              ? ''
+              : _visibleProjects.first.id;
+        }
+      });
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  _ProjectPitch? get _selectedProject {
     for (final project in _projects) {
       if (project.id == _selectedId) return project;
     }
-    return _projects.first;
+    return null;
+  }
+
+  int get _approvedCount =>
+      _projects.where((project) => project.status == 'Approved').length;
+
+  Widget _detailsOrEmpty() {
+    final project = _selectedProject;
+    if (project == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('No project selected.'),
+      );
+    }
+    return _buildProjectDetails(project);
   }
 
   int get _pendingCount =>
@@ -32,7 +76,7 @@ class _AdminProjectApprovalQueueScreenState
 
   List<_ProjectPitch> get _visibleProjects => _showApproved
       ? _projects.where((project) => project.status == 'Approved').toList()
-      : _projects;
+      : _projects.where((project) => project.status == 'Pending').toList();
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +116,7 @@ class _AdminProjectApprovalQueueScreenState
               children: [
                 _buildProjectTable(),
                 const SizedBox(height: 20),
-                _buildProjectDetails(_selectedProject),
+                _detailsOrEmpty(),
               ],
             )
           else
@@ -81,10 +125,7 @@ class _AdminProjectApprovalQueueScreenState
               children: [
                 Expanded(flex: 60, child: _buildProjectTable()),
                 const SizedBox(width: 24),
-                Expanded(
-                  flex: 42,
-                  child: _buildProjectDetails(_selectedProject),
-                ),
+                Expanded(flex: 42, child: _detailsOrEmpty()),
               ],
             ),
         ],
@@ -193,7 +234,7 @@ class _AdminProjectApprovalQueueScreenState
             const Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'No approved pitches to display.',
+                'No pitches to display.',
                 style: TextStyle(color: Color(0xFF5F6862), fontSize: 13),
               ),
             )
@@ -247,11 +288,7 @@ class _AdminProjectApprovalQueueScreenState
           const SizedBox(height: 17),
           _FarmerSummaryCard(project: project),
           const SizedBox(height: 16),
-          _ProjectPhotoGallery(project: project),
-          const SizedBox(height: 16),
           _ProjectMetricsGrid(project: project),
-          const SizedBox(height: 16),
-          const _ReadinessPanel(),
           const SizedBox(height: 18),
           Row(
             children: [
@@ -293,19 +330,19 @@ class _AdminProjectApprovalQueueScreenState
     });
   }
 
-  void _updateProjectStatus(_ProjectPitch project, String status) {
-    final index = _projects.indexWhere((item) => item.id == project.id);
-    if (index == -1) return;
-    final previousStatus = _projects[index].status;
-    setState(() {
-      _projects[index] = project.copyWith(status: status);
-      if (previousStatus == 'Pending' && status == 'Approved') {
-        _approvedCount++;
-      }
-    });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${project.title} marked $status.')));
+  Future<void> _updateProjectStatus(
+    _ProjectPitch project,
+    String status,
+  ) async {
+    try {
+      await Api.patch('/admin/projects/${project.id}', {
+        'decision': status.toLowerCase(),
+      });
+      _message('${project.title} marked $status.');
+      await _load();
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
   }
 
   void _onAdminSectionSelected(AdminConsoleSection section) {
@@ -446,14 +483,10 @@ class _ProjectPitchRow extends StatelessWidget {
                   flex: 37,
                   child: Row(
                     children: [
-                      _ApprovalCrop(
-                        x: project.thumbX,
-                        y: project.thumbY,
-                        cropWidth: 40,
-                        cropHeight: 40,
-                        width: 40,
-                        height: 40,
-                        borderRadius: 8,
+                      const Icon(
+                        Icons.agriculture_outlined,
+                        size: 40,
+                        color: Color(0xFF155B35),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -640,17 +673,7 @@ class _FarmerSummaryCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipOval(
-            child: _ApprovalCrop(
-              x: 897,
-              y: 255,
-              cropWidth: 40,
-              cropHeight: 42,
-              width: 40,
-              height: 42,
-              borderRadius: 40,
-            ),
-          ),
+          const Icon(Icons.person_outline, size: 40, color: Color(0xFF155B35)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -668,7 +691,7 @@ class _FarmerSummaryCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${project.farmerExperience} · ${project.completedCycles} completed cycles',
+                  'Farmer',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -712,61 +735,6 @@ class _FarmerSummaryCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProjectPhotoGallery extends StatelessWidget {
-  const _ProjectPhotoGallery({required this.project});
-
-  final _ProjectPitch project;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          height: 193,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: _ApprovalCrop(
-              x: project.id == 'mbalmayo' ? 883 : project.thumbX,
-              y: project.id == 'mbalmayo' ? 336 : project.thumbY,
-              cropWidth: project.id == 'mbalmayo' ? 344 : 40,
-              cropHeight: project.id == 'mbalmayo' ? 193 : 40,
-              width: double.infinity,
-              height: double.infinity,
-              borderRadius: 0,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 63,
-          child: Row(
-            children: [
-              for (var i = 0; i < 3; i++) ...[
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _ApprovalCrop(
-                      x: const [883.0, 1000.0, 1118.0][i],
-                      y: 538,
-                      cropWidth: 108,
-                      cropHeight: 63,
-                      width: double.infinity,
-                      height: double.infinity,
-                      borderRadius: 0,
-                    ),
-                  ),
-                ),
-                if (i != 2) const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -876,73 +844,6 @@ class _ProjectMetricCard extends StatelessWidget {
   }
 }
 
-class _ReadinessPanel extends StatelessWidget {
-  const _ReadinessPanel();
-
-  static const _checks = [
-    'Land lease & GPS boundary verified',
-    'Off-taker purchase letter attached',
-    'ROI within regional crop benchmark',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF8),
-        border: Border.all(color: const Color(0xFFDCE3E8)),
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Agronomist & Escrow Readiness',
-            style: TextStyle(
-              color: Color(0xFF17201D),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final check in _checks) ...[
-            _ReadinessItem(label: check),
-            if (check != _checks.last) const SizedBox(height: 5),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ReadinessItem extends StatelessWidget {
-  const _ReadinessItem({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Icon(
-          Icons.check_circle_outline,
-          size: 16,
-          color: Color(0xFF155B35),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: Color(0xFF17201D), fontSize: 10),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _ApprovalActionButton extends StatelessWidget {
   const _ApprovalActionButton({
     required this.label,
@@ -983,67 +884,6 @@ class _ApprovalActionButton extends StatelessWidget {
   }
 }
 
-class _ApprovalCrop extends StatelessWidget {
-  const _ApprovalCrop({
-    required this.x,
-    required this.y,
-    required this.cropWidth,
-    required this.cropHeight,
-    required this.width,
-    required this.height,
-    required this.borderRadius,
-  });
-
-  final double x;
-  final double y;
-  final double cropWidth;
-  final double cropHeight;
-  final double width;
-  final double height;
-  final double borderRadius;
-
-  static const _source = 'lib/assets/Admin project Approval Queue screen.png';
-  static const _sourceWidth = 1280.0;
-  static const _sourceHeight = 1040.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cropDisplayWidth = width.isFinite ? width : constraints.maxWidth;
-        final cropDisplayHeight = height.isFinite
-            ? height
-            : constraints.maxHeight;
-        final scale = cropDisplayWidth / cropWidth;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(borderRadius),
-          child: SizedBox(
-            width: cropDisplayWidth,
-            height: cropDisplayHeight,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: -x * scale,
-                  top: -y * scale,
-                  width: _sourceWidth * scale,
-                  height: _sourceHeight * scale,
-                  child: Image.asset(
-                    _source,
-                    fit: BoxFit.fill,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const ColoredBox(color: Color(0xFF4B7543)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class _ProjectPitch {
   const _ProjectPitch({
     required this.id,
@@ -1051,113 +891,41 @@ class _ProjectPitch {
     required this.category,
     required this.region,
     required this.farmerName,
-    required this.farmerExperience,
-    required this.completedCycles,
     required this.targetCapital,
     required this.roi,
     required this.cycleDuration,
     required this.estimatedYield,
     required this.status,
-    required this.thumbX,
-    required this.thumbY,
   });
+
+  factory _ProjectPitch.fromJson(dynamic j) {
+    final status = '${j['status']}';
+    return _ProjectPitch(
+      id: '${j['id']}',
+      title: '${j['title']}',
+      category: '${j['category']}',
+      region: '${j['location']}',
+      farmerName: '${j['farmer_name']}',
+      targetCapital: '\$${j['funding_goal']}',
+      roi: j['projected_roi'] == null ? 'n/a' : '${j['projected_roi']}%',
+      cycleDuration: '${j['cycle_months']} Months',
+      estimatedYield: '${j['estimated_yield'] ?? 'n/a'}',
+      status: status == 'pending_review'
+          ? 'Pending'
+          : status == 'rejected'
+          ? 'Rejected'
+          : 'Approved',
+    );
+  }
 
   final String id;
   final String title;
   final String category;
   final String region;
   final String farmerName;
-  final String farmerExperience;
-  final String completedCycles;
   final String targetCapital;
   final String roi;
   final String cycleDuration;
   final String estimatedYield;
   final String status;
-  final double thumbX;
-  final double thumbY;
-
-  _ProjectPitch copyWith({String? status}) => _ProjectPitch(
-    id: id,
-    title: title,
-    category: category,
-    region: region,
-    farmerName: farmerName,
-    farmerExperience: farmerExperience,
-    completedCycles: completedCycles,
-    targetCapital: targetCapital,
-    roi: roi,
-    cycleDuration: cycleDuration,
-    estimatedYield: estimatedYield,
-    status: status ?? this.status,
-    thumbX: thumbX,
-    thumbY: thumbY,
-  );
 }
-
-final _initialProjects = <_ProjectPitch>[
-  const _ProjectPitch(
-    id: 'mbalmayo',
-    title: 'Mbalmayo Cocoa Expansion',
-    category: 'Tree Crops',
-    region: 'Mbalmayo',
-    farmerName: 'Samuel Tabi',
-    farmerExperience: '7+ yrs experience',
-    completedCycles: '2',
-    targetCapital: '\$10,000',
-    roi: '18.5%',
-    cycleDuration: '6 Months',
-    estimatedYield: '14.5 Metric Tons',
-    status: 'Pending',
-    thumbX: 305,
-    thumbY: 260,
-  ),
-  const _ProjectPitch(
-    id: 'bafoussam',
-    title: 'Bafoussam Maize & Soy',
-    category: 'Grains',
-    region: 'Bafoussam',
-    farmerName: 'Beatrice Ngozi',
-    farmerExperience: '5 yrs experience',
-    completedCycles: '1',
-    targetCapital: '\$10,000',
-    roi: '19.2%',
-    cycleDuration: '6 Months',
-    estimatedYield: '12 Metric Tons',
-    status: 'Pending',
-    thumbX: 305,
-    thumbY: 380,
-  ),
-  const _ProjectPitch(
-    id: 'douala',
-    title: 'Douala Free-Range Poultry',
-    category: 'Poultry',
-    region: 'Douala',
-    farmerName: 'Chantal Mbarga',
-    farmerExperience: '5 yrs experience',
-    completedCycles: '2',
-    targetCapital: '\$6,500',
-    roi: '16.0%',
-    cycleDuration: '5 Months',
-    estimatedYield: '2,400 Birds',
-    status: 'Pending',
-    thumbX: 305,
-    thumbY: 519,
-  ),
-  const _ProjectPitch(
-    id: 'edea',
-    title: 'Edea Hybrid Maize Cycle',
-    category: 'Grains',
-    region: 'Edea',
-    farmerName: 'Ibrahim Musa',
-    farmerExperience: '6 yrs experience',
-    completedCycles: '3',
-    targetCapital: '\$14,000',
-    roi: '21.0%',
-    cycleDuration: '6 Months',
-    estimatedYield: '18 Metric Tons',
-    status: 'Approved',
-    thumbX: 305,
-    thumbY: 668,
-  ),
-];

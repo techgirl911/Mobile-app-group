@@ -92,10 +92,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
         'location': location,
         'funding_goal': fundingGoal,
         'cycle_months': cycleMonths,
-        'estimated_yield': estimatedYield.isNotEmpty
-            ? estimatedYield
-            : 'TBD',
-        'status': isDraft ? 'draft' : 'active',
+        'estimated_yield': estimatedYield.isNotEmpty ? estimatedYield : 'TBD',
+        'status': isDraft ? 'draft' : 'pending_review',
       };
 
       await Api.post('/projects', payload);
@@ -132,9 +130,8 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -218,8 +215,9 @@ class _CreateProjectPitchScreenState extends State<CreateProjectPitchScreen> {
                         return GestureDetector(
                           onTap: _isSubmitting
                               ? null
-                              : () =>
-                                  setState(() => _selectedCategory = category),
+                              : () => setState(
+                                  () => _selectedCategory = category,
+                                ),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 15,
