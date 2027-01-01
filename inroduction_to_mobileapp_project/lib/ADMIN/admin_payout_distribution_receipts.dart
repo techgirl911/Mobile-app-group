@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api_service.dart';
 import 'admin_console_sidebar.dart';
 import 'admin_harvest_settlement_calculator.dart';
 import 'admin_kyc_review_queue.dart';
@@ -15,15 +16,83 @@ class AdminPayoutDistributionReceiptsScreen extends StatefulWidget {
 
 class _AdminPayoutDistributionReceiptsScreenState
     extends State<AdminPayoutDistributionReceiptsScreen> {
-  final List<_PayoutRecipient> _recipients = List.of(_initialRecipients);
-  String _selectedId = 'amara';
+  List<_PayoutRecipient> _recipients = [];
+  dynamic _batch;
+  String _selectedId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _load() async {
+    try {
+      final batches = await Api.get('/admin/settlements') as List;
+      if (batches.isEmpty) return;
+      final batch = batches.first; // newest settlement
+      final rows =
+          await Api.get('/admin/settlements/${batch['id']}/payouts') as List;
+      if (!mounted) return;
+      setState(() {
+        _batch = batch;
+        _recipients = rows.map((r) {
+          final name = '${r['full_name']}';
+          final status = '${r['status']}';
+          return _PayoutRecipient(
+            id: '${r['id']}',
+            name: name,
+            initials: name
+                .split(' ')
+                .where((w) => w.isNotEmpty)
+                .take(2)
+                .map((w) => w[0].toUpperCase())
+                .join(),
+            principal: double.parse('${r['principal']}'),
+            profit: double.parse('${r['profit']}'),
+            channel: switch ('${r['channel']}') {
+              'mtn_momo' => 'MTN MoMo',
+              'orange_money' => 'Orange Money',
+              _ => 'In-App Wallet',
+            },
+            status: status == 'credited' ? 'Credited' : 'Pending',
+            receiptId: '${r['receipt_no']}',
+            creditedAt: '${r['credited_at'] ?? 'Not yet paid'}',
+          );
+        }).toList();
+        if (!_recipients.any((r) => r.id == _selectedId) &&
+            _recipients.isNotEmpty) {
+          _selectedId = _recipients.first.id;
+        }
+      });
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  Widget _receiptOrEmpty() {
+    final recipient = _selectedRecipient;
+    if (recipient == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('No settlement yet.'),
+      );
+    }
+    return _buildReceiptPanel(recipient);
+  }
+
   _PayoutFilter _filter = _PayoutFilter.all;
 
-  _PayoutRecipient get _selectedRecipient {
+  _PayoutRecipient? get _selectedRecipient {
     for (final recipient in _recipients) {
       if (recipient.id == _selectedId) return recipient;
     }
-    return _recipients.first;
+    return null;
   }
 
   List<_PayoutRecipient> get _visibleRecipients => _recipients.where((item) {
@@ -74,7 +143,7 @@ class _AdminPayoutDistributionReceiptsScreenState
               children: [
                 _buildLedger(),
                 const SizedBox(height: 20),
-                _buildReceiptPanel(_selectedRecipient),
+                _receiptOrEmpty(),
               ],
             )
           else
@@ -83,10 +152,7 @@ class _AdminPayoutDistributionReceiptsScreenState
               children: [
                 Expanded(flex: 66, child: _buildLedger()),
                 const SizedBox(width: 24),
-                Expanded(
-                  flex: 32,
-                  child: _buildReceiptPanel(_selectedRecipient),
-                ),
+                Expanded(flex: 32, child: _receiptOrEmpty()),
               ],
             ),
         ],
@@ -178,30 +244,35 @@ class _AdminPayoutDistributionReceiptsScreenState
   }
 
   Widget _buildMetrics(bool narrow) {
+    final principal = _recipients.fold(0.0, (sum, r) => sum + r.principal);
+    final profit = _recipients.fold(0.0, (sum, r) => sum + r.profit);
+    final paid = _recipients.where((r) => r.status == 'Credited').length;
     final metrics = [
-      const _PayoutMetric(
-        title: 'Batch #STL-2026-041',
-        value: '\$11,920.00',
-        footer: 'Bafoussam Maize & Soy',
+      _PayoutMetric(
+        title: 'Batch #${_batch?['batch_no'] ?? '-'}',
+        value: _currency(principal + profit),
+        footer: '${_batch?['title'] ?? 'No settlement'}',
       ),
-      const _PayoutMetric(
+      _PayoutMetric(
         title: 'Principal Returned',
-        value: '\$10,000.00',
-        footer: 'Escrow Released',
-        footerColor: Color(0xFF155B35),
+        value: _currency(principal),
+        footer: 'Escrow',
+        footerColor: const Color(0xFF155B35),
       ),
-      const _PayoutMetric(
+      _PayoutMetric(
         title: 'Net Investor Profit',
-        value: '\$1,920.00',
-        footer: '19.2% Realized ROI',
-        valueColor: Color(0xFF8B430A),
-        footerColor: Color(0xFF8B430A),
+        value: _currency(profit),
+        footer: principal == 0
+            ? '-'
+            : '${(profit / principal * 100).toStringAsFixed(1)}% Realized ROI',
+        valueColor: const Color(0xFF8B430A),
+        footerColor: const Color(0xFF8B430A),
       ),
-      const _PayoutMetric(
+      _PayoutMetric(
         title: 'Disbursement Status',
-        value: '18 / 24',
-        footer: '6 Pending Payouts',
-        footerColor: Color(0xFF8B430A),
+        value: '$paid / ${_recipients.length}',
+        footer: '${_recipients.length - paid} Pending Payouts',
+        footerColor: const Color(0xFF8B430A),
       ),
     ];
 
@@ -356,9 +427,9 @@ class _AdminPayoutDistributionReceiptsScreenState
               children: [
                 _ReceiptDetailRow(label: 'Recipient', value: recipient.name),
                 const SizedBox(height: 13),
-                const _ReceiptDetailRow(
+                _ReceiptDetailRow(
                   label: 'Settlement Cycle',
-                  value: 'Bafoussam Maize #04',
+                  value: '${_batch?['title'] ?? '-'}',
                 ),
                 const SizedBox(height: 13),
                 _ReceiptDetailRow(
@@ -366,9 +437,9 @@ class _AdminPayoutDistributionReceiptsScreenState
                   value: recipient.channel,
                 ),
                 const SizedBox(height: 13),
-                const _ReceiptDetailRow(
+                _ReceiptDetailRow(
                   label: 'Timestamp',
-                  value: '2026-12-23 15:20 UTC',
+                  value: recipient.creditedAt,
                   monospace: true,
                 ),
                 const Padding(
@@ -456,10 +527,18 @@ class _AdminPayoutDistributionReceiptsScreenState
     _showDemoMessage('Receipt PDF export is not connected yet.');
   }
 
-  void _executeBatchPayout() {
-    _showDemoMessage(
-      'Batch payout execution is not connected; no funds were sent.',
-    );
+  Future<void> _executeBatchPayout() async {
+    if (_batch == null) {
+      _message('There is no settlement to pay out.');
+      return;
+    }
+    try {
+      final data = await Api.post('/admin/settlements/${_batch['id']}/execute');
+      _message('${data['message']} (simulated)');
+      await _load();
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
   }
 
   void _showDemoMessage(String message) {
@@ -947,6 +1026,7 @@ class _PayoutRecipient {
     required this.channel,
     required this.status,
     required this.receiptId,
+    this.creditedAt = '',
     this.useReferencePhoto = false,
   });
 
@@ -958,54 +1038,11 @@ class _PayoutRecipient {
   final String channel;
   final String status;
   final String receiptId;
+  final String creditedAt;
   final bool useReferencePhoto;
 
   double get totalPayout => principal + profit;
 }
-
-final _initialRecipients = <_PayoutRecipient>[
-  const _PayoutRecipient(
-    id: 'amara',
-    name: 'Amara Ndiaye',
-    initials: 'AN',
-    principal: 1250,
-    profit: 240,
-    channel: 'In-App Wallet',
-    status: 'Credited',
-    receiptId: '#RCP-88412',
-    useReferencePhoto: true,
-  ),
-  const _PayoutRecipient(
-    id: 'jean-paul',
-    name: 'Jean-Paul Fotso',
-    initials: 'JF',
-    principal: 2000,
-    profit: 384,
-    channel: 'MTN MoMo\n(... 412)',
-    status: 'Credited',
-    receiptId: '#RCP-88413',
-  ),
-  const _PayoutRecipient(
-    id: 'clarisse',
-    name: 'Clarisse Atangana',
-    initials: 'CA',
-    principal: 1500,
-    profit: 288,
-    channel: 'Orange Money\n(... 908)',
-    status: 'Pending',
-    receiptId: '#RCP-88414',
-  ),
-  const _PayoutRecipient(
-    id: 'nadine',
-    name: 'Nadine Kamga',
-    initials: 'NK',
-    principal: 750,
-    profit: 144,
-    channel: 'MTN MoMo\n(... 221)',
-    status: 'Pending',
-    receiptId: '#RCP-88415',
-  ),
-];
 
 class _PayoutScreenshotCrop extends StatelessWidget {
   const _PayoutScreenshotCrop({

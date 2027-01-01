@@ -240,4 +240,23 @@ router.post("/settlements/:id/execute", async (req, res) => {
   res.json({ message: `${count} payouts credited` });
 });
 
+/* ---------- Lists for the admin screens ---------- */
+router.get("/projects/:id/investments", async (req, res) => {
+  const { rows } = await pool.query(
+    `select i.id, i.amount, i.payment_method, u.full_name
+     from investments i join users u on u.id = i.investor_id
+     where i.project_id = $1 and i.status = 'escrowed' order by i.id`,
+    [toId(req.params.id)]
+  );
+  res.json(rows);
+});
+
+router.get("/settlements", async (req, res) => {
+  const { rows } = await pool.query(
+    `select s.*, p.title from settlements s
+     join projects p on p.id = s.project_id order by s.id desc`
+  );
+  res.json(rows);
+});
+
 module.exports = router;

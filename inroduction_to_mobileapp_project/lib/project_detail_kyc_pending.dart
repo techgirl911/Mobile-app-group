@@ -39,8 +39,8 @@ class _ProjectDetailKycPendingScreenState
       final rawProject = data is Map && data['project'] is Map
           ? Map<String, dynamic>.from(data['project'] as Map)
           : (data is Map
-              ? Map<String, dynamic>.from(data)
-              : <String, dynamic>{});
+                ? Map<String, dynamic>.from(data)
+                : <String, dynamic>{});
 
       if (!mounted) return;
       setState(() {
@@ -60,9 +60,7 @@ class _ProjectDetailKycPendingScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFDFDFB),
-      body: SafeArea(
-        child: _buildBody(context),
-      ),
+      body: SafeArea(child: _buildBody(context)),
     );
   }
 
@@ -127,9 +125,7 @@ class _ProjectDetailKycPendingScreenState
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text(
-                          'Project sharing is not available yet.',
-                        ),
+                        content: Text('Project sharing is not available yet.'),
                       ),
                     );
                   },
@@ -145,7 +141,10 @@ class _ProjectDetailKycPendingScreenState
             const SizedBox(height: 20),
             _FundingSummary(project: project),
             const SizedBox(height: 12),
-            _InvestmentAction(minShare: project.minShare),
+            _InvestmentAction(
+              projectId: widget.projectId,
+              minShare: project.minShare,
+            ),
             const SizedBox(height: 20),
             Row(
               children: [
@@ -200,23 +199,25 @@ class _ProjectDetail {
   final String minShare;
 
   factory _ProjectDetail.fallback() => const _ProjectDetail(
-        id: 0,
-        title: 'Mbalmayo Cocoa Expansion',
-        farmerName: 'Samuel Tabi',
-        farmerSubtitle: '4 completed cycles •\n98% on-time',
-        raisedAmount: 8450,
-        fundingGoal: 10000,
-        progress: 0.845,
-        fundedPercent: 85,
-        cycleDuration: '6 Months',
-        estimatedRoi: '18.5% / cycle',
-        minShare: '\$50',
-      );
+    id: 0,
+    title: 'Mbalmayo Cocoa Expansion',
+    farmerName: 'Samuel Tabi',
+    farmerSubtitle: '4 completed cycles •\n98% on-time',
+    raisedAmount: 8450,
+    fundingGoal: 10000,
+    progress: 0.845,
+    fundedPercent: 85,
+    cycleDuration: '6 Months',
+    estimatedRoi: '18.5% / cycle',
+    minShare: '\$50',
+  );
 
   factory _ProjectDetail.fromJson(Map<String, dynamic> json) {
     final raisedVal = double.tryParse('${json['raised_amount'] ?? 0}') ?? 0;
     final goalVal = double.tryParse('${json['funding_goal'] ?? 0}') ?? 0;
-    final progressVal = goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
+    final progressVal = goalVal > 0
+        ? (raisedVal / goalVal).clamp(0.0, 1.0)
+        : 0.0;
     final pct = (progressVal * 100).round();
     final cycleMonths = int.tryParse('${json['cycle_months'] ?? 0}') ?? 0;
     final roiVal = json['expected_roi'] ?? json['estimated_roi'];
@@ -229,10 +230,11 @@ class _ProjectDetail {
       id: int.tryParse('${json['id'] ?? 0}') ?? 0,
       title: '${json['title'] ?? 'Untitled Project'}',
       farmerName: '${json['farmer_name'] ?? 'Farmer'}',
-      farmerSubtitle: [
-        if (location.isNotEmpty) location,
-        if (status.isNotEmpty) status,
-      ].join(' • ').isNotEmpty
+      farmerSubtitle:
+          [
+            if (location.isNotEmpty) location,
+            if (status.isNotEmpty) status,
+          ].join(' • ').isNotEmpty
           ? [
               if (location.isNotEmpty) location,
               if (status.isNotEmpty) status,
@@ -587,7 +589,9 @@ class _FundingSummary extends StatelessWidget {
               value: project.progress,
               minHeight: 10,
               backgroundColor: const Color(0xFFEFF1EF),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE87900)),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFFE87900),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -626,7 +630,9 @@ class _FundingSummary extends StatelessWidget {
 }
 
 class _InvestmentAction extends StatelessWidget {
-  const _InvestmentAction({required this.minShare});
+  const _InvestmentAction({this.projectId, required this.minShare});
+
+  final int? projectId;
 
   final String minShare;
 
@@ -673,7 +679,8 @@ class _InvestmentAction extends StatelessWidget {
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const InvestmentSelectionScreen(),
+                      builder: (_) =>
+                          InvestmentSelectionScreen(projectId: projectId),
                     ),
                   );
                 },

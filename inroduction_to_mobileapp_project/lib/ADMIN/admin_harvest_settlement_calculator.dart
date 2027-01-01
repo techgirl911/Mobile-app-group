@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api_service.dart';
 import 'admin_console_sidebar.dart';
 import 'admin_kyc_review_queue.dart';
 import 'admin_payout_distribution_receipts.dart';
@@ -15,55 +16,78 @@ class AdminHarvestSettlementCalculatorScreen extends StatefulWidget {
 
 class _AdminHarvestSettlementCalculatorScreenState
     extends State<AdminHarvestSettlementCalculatorScreen> {
-  static const _escrowPrincipal = 10000.0;
-  static const _investors = [
-    _SettlementInvestor(
-      name: 'Amara Ndiaye',
-      initials: 'AN',
-      principal: 1250,
-      share: 0.125,
-      channel: 'In-App Wallet',
-      useReferencePhoto: true,
-    ),
-    _SettlementInvestor(
-      name: 'Jean-Paul Fotso',
-      initials: 'JF',
-      principal: 2000,
-      share: 0.20,
-      channel: 'MTN MoMo',
-    ),
-    _SettlementInvestor(
-      name: 'Clarisse Atangana',
-      initials: 'CA',
-      principal: 1500,
-      share: 0.15,
-      channel: 'Orange Money',
-    ),
-    _SettlementInvestor(
-      name: 'Marcus Bello',
-      initials: 'MB',
-      principal: 1000,
-      share: 0.10,
-      channel: 'In-App Wallet',
-    ),
-    _SettlementInvestor(
-      name: 'Nadine Kamga',
-      initials: 'NK',
-      principal: 750,
-      share: 0.075,
-      channel: 'MTN MoMo',
-    ),
-    _SettlementInvestor(
-      name: '19 Other Backers (Pooled)',
-      initials: '+19',
-      principal: 3500,
-      share: 0.35,
-      channel: 'Mixed Channels',
-    ),
-  ];
+  List<dynamic> _projects = [];
+  List<_SettlementInvestor> _investors = [];
+  dynamic _project;
 
-  final _revenueController = TextEditingController(text: '12400');
-  double? _selectedPreset = 12400;
+  double get _escrowPrincipal =>
+      _investors.fold(0.0, (sum, i) => sum + i.principal);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await Api.get('/admin/projects') as List;
+      if (!mounted) return;
+      setState(
+        () => _projects = data
+            .where((p) => p['status'] == 'funded' || p['status'] == 'harvested')
+            .toList(),
+      );
+      if (_projects.isNotEmpty) await _choose(_projects.first);
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  Future<void> _choose(dynamic project) async {
+    try {
+      final rows =
+          await Api.get('/admin/projects/${project['id']}/investments') as List;
+      if (!mounted) return;
+      final total = rows.fold<double>(
+        0,
+        (sum, r) => sum + double.parse('${r['amount']}'),
+      );
+      setState(() {
+        _project = project;
+        _investors = rows.map((r) {
+          final name = '${r['full_name']}';
+          final amount = double.parse('${r['amount']}');
+          return _SettlementInvestor(
+            name: name,
+            initials: name
+                .split(' ')
+                .where((w) => w.isNotEmpty)
+                .take(2)
+                .map((w) => w[0].toUpperCase())
+                .join(),
+            principal: amount,
+            share: total == 0 ? 0 : amount / total,
+            channel: switch ('${r['payment_method']}') {
+              'mtn_momo' => 'MTN MoMo',
+              'orange_money' => 'Orange Money',
+              _ => 'In-App Wallet',
+            },
+          );
+        }).toList();
+      });
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  final _revenueController = TextEditingController();
+  double? _selectedPreset;
 
   double? get _revenue => double.tryParse(_revenueController.text);
   double get _grossProfit {
@@ -75,7 +99,8 @@ class _AdminHarvestSettlementCalculatorScreenState
   double get _farmerBonus => _grossProfit * 0.10;
   double get _investorProfit => _grossProfit - _platformFee - _farmerBonus;
   double get _totalPayout => _escrowPrincipal + _investorProfit;
-  double get _roi => _investorProfit / _escrowPrincipal * 100;
+  double get _roi =>
+      _escrowPrincipal == 0 ? 0 : _investorProfit / _escrowPrincipal * 100;
 
   @override
   void dispose() {
@@ -116,7 +141,27 @@ class _AdminHarvestSettlementCalculatorScreenState
         children: [
           _buildHeader(narrow),
           const SizedBox(height: 22),
-          const _SettlementSummaryBar(),
+          if (_projects.isEmpty)
+            const Text('No funded project is waiting for settlement.')
+          else
+            DropdownButton<String>(
+              value: _project == null ? null : '${_project['id']}',
+              items: [
+                for (final p in _projects)
+                  DropdownMenuItem(
+                    value: '${p['id']}',
+                    child: Text('${p['title']}'),
+                  ),
+              ],
+              onChanged: (id) =>
+                  _choose(_projects.firstWhere((p) => '${p['id']}' == id)),
+            ),
+          const SizedBox(height: 12),
+          _SettlementSummaryBar(
+            farmer: '${_project?['farmer_name'] ?? '-'}',
+            principal: _currency(_escrowPrincipal),
+            backers: '${_investors.length} Investors',
+          ),
           const SizedBox(height: 24),
           if (narrow)
             Column(
@@ -477,6 +522,7 @@ class _AdminHarvestSettlementCalculatorScreenState
             const Divider(height: 1, color: Color(0xFFDCE3E8)),
           ],
           _SettlementTotalRow(
+            count: _investors.length,
             principal: _escrowPrincipal,
             netProfit: _investorProfit,
             totalPayout: _totalPayout,
@@ -495,20 +541,25 @@ class _AdminHarvestSettlementCalculatorScreenState
     setState(() => _selectedPreset = amount);
   }
 
-  void _confirmSettlement(double revenue) {
-    if (_revenue == null || revenue <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid verified revenue amount.')),
-      );
+  Future<void> _confirmSettlement(double revenue) async {
+    if (_project == null || _revenue == null || revenue <= 0) {
+      _message('Choose a project and enter a valid revenue amount.');
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Settlement confirmation is a demo; no payouts have been initiated.',
+    try {
+      await Api.post('/admin/settlements', {
+        'projectId': _project['id'],
+        'netRevenue': revenue,
+      });
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const AdminPayoutDistributionReceiptsScreen(),
         ),
-      ),
-    );
+      );
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
   }
 
   void _onAdminSectionSelected(AdminConsoleSection section) {
@@ -539,7 +590,15 @@ class _AdminHarvestSettlementCalculatorScreenState
 }
 
 class _SettlementSummaryBar extends StatelessWidget {
-  const _SettlementSummaryBar();
+  const _SettlementSummaryBar({
+    required this.farmer,
+    required this.principal,
+    required this.backers,
+  });
+
+  final String farmer;
+  final String principal;
+  final String backers;
 
   @override
   Widget build(BuildContext context) {
@@ -557,18 +616,9 @@ class _SettlementSummaryBar extends StatelessWidget {
             flex: 25,
             child: Row(
               children: [
-                ClipOval(
-                  child: _HarvestScreenshotCrop(
-                    x: 309,
-                    y: 155,
-                    cropWidth: 43,
-                    cropHeight: 43,
-                    width: 43,
-                    height: 43,
-                  ),
-                ),
+                const Icon(Icons.person_outline, size: 40),
                 const SizedBox(width: 12),
-                const Column(
+                Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -581,8 +631,8 @@ class _SettlementSummaryBar extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Samuel Tabi',
-                      style: TextStyle(
+                      farmer,
+                      style: const TextStyle(
                         color: Color(0xFF17201D),
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -593,19 +643,13 @@ class _SettlementSummaryBar extends StatelessWidget {
               ],
             ),
           ),
-          const Expanded(
+          Expanded(
             flex: 23,
-            child: _SummaryValue(
-              label: 'Escrow Principal',
-              value: '\$10,000.00',
-            ),
+            child: _SummaryValue(label: 'Escrow Principal', value: principal),
           ),
-          const Expanded(
+          Expanded(
             flex: 24,
-            child: _SummaryValue(
-              label: 'Active Backers',
-              value: '24 Investors',
-            ),
+            child: _SummaryValue(label: 'Active Backers', value: backers),
           ),
           Expanded(
             flex: 28,
@@ -631,7 +675,7 @@ class _SettlementSummaryBar extends StatelessWidget {
                     const SizedBox(width: 6),
                     const Expanded(
                       child: Text(
-                        'Harvest Verified · 22.4 MT',
+                        'Escrow funded',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1058,11 +1102,13 @@ class _InvestorAvatar extends StatelessWidget {
 
 class _SettlementTotalRow extends StatelessWidget {
   const _SettlementTotalRow({
+    required this.count,
     required this.principal,
     required this.netProfit,
     required this.totalPayout,
   });
 
+  final int count;
   final double principal;
   final double netProfit;
   final double totalPayout;
@@ -1075,10 +1121,10 @@ class _SettlementTotalRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             flex: 30,
             child: Text(
-              'Total (24 Investors)',
+              'Total ($count Investors)',
               style: TextStyle(
                 color: Color(0xFF17201D),
                 fontSize: 12,

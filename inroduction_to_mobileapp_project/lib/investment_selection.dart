@@ -93,7 +93,8 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
                   children: [
                     _SelectedProjectCard(
                       title: widget.projectTitle,
-                      subtitle: '$roiLabel% Est. ROI • ${widget.cycleMonths} months',
+                      subtitle:
+                          '$roiLabel% Est. ROI • ${widget.cycleMonths} months',
                     ),
                     const SizedBox(height: 20),
                     _InvestmentAmountCard(
@@ -158,7 +159,11 @@ class _InvestmentSelectionScreenState extends State<InvestmentSelectionScreen> {
   void _confirmInvestment() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PaymentCheckoutScreen(amount: _amount   ),
+        builder: (_) => PaymentCheckoutScreen(
+          amount: _amount,
+          projectId: widget.projectId,
+          projectTitle: widget.projectTitle,
+        ),
       ),
     );
   }
@@ -189,10 +194,7 @@ class _BackButton extends StatelessWidget {
 }
 
 class _SelectedProjectCard extends StatelessWidget {
-  const _SelectedProjectCard({
-    required this.title,
-    required this.subtitle,
-  });
+  const _SelectedProjectCard({required this.title, required this.subtitle});
 
   final String title;
   final String subtitle;
@@ -226,7 +228,10 @@ class _SelectedProjectCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+                  style: const TextStyle(
+                    color: Color(0xFF5F6570),
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),

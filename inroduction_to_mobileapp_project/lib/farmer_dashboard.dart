@@ -1,51 +1,78 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
 import 'create_project_pitch.dart';
 import 'farmer_project_detail.dart';
+import 'profile_payout_settings.dart';
 
-class FarmerDashboardScreen extends StatelessWidget {
+class FarmerDashboardScreen extends StatefulWidget {
   const FarmerDashboardScreen({super.key, this.kycPending = true});
 
   final bool kycPending;
 
-  static const _projects = [
-    _Project(
-      name: 'Mbalmayo Cocoa Expansion',
-      stage: 'Cycle stage: Flowering • Week 8',
-      status: 'Approved',
-      raised: '\$8,450',
-      target: '\$10,000',
-      percentage: 0.845,
-      percentageLabel: '85% funded',
-      progressColor: Color(0xFFE87900),
-      statusBackground: Color(0xFFEAF4E9),
-      statusColor: Color(0xFF0D5E3C),
-    ),
-    _Project(
-      name: 'Bafoussam Maize & Soy',
-      stage: 'Cycle stage: Harvest Prep • Week 14',
-      status: 'Funded',
-      raised: '\$10,000',
-      target: '\$10,000',
-      percentage: 1,
-      percentageLabel: '100% funded',
-      progressColor: Color(0xFFE87900),
-      statusBackground: Color(0xFFEAF4E9),
-      statusColor: Color(0xFF0D5E3C),
-    ),
-    _Project(
-      name: 'Kribi Plantain Irrigation',
-      stage: 'Cycle stage: Pitch Review',
-      status: 'Under Review',
-      raised: '\$0',
-      target: '\$6,500',
-      percentage: 0,
-      percentageLabel: '0% funded',
-      progressColor: Color(0xFFE87900),
-      statusBackground: Color(0xFFFFEEE4),
-      statusColor: Color(0xFF8B430A),
-    ),
-  ];
+  @override
+  State<FarmerDashboardScreen> createState() => _FarmerDashboardScreenState();
+}
+
+class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
+  List<dynamic> _projects = [];
+  bool _loading = true;
+
+  bool get kycPending => widget.kycPending;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await Api.get('/projects');
+      if (!mounted) return;
+      setState(
+        () => _projects = (data['projects'] as List)
+            .where((p) => '${p['farmer_id']}' == '${Api.user?['id']}')
+            .toList(),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  double _number(dynamic value) => double.tryParse('$value') ?? 0;
+
+  _Project _toCard(dynamic p) {
+    final raised = _number(p['raised_amount']);
+    final target = _number(p['funding_goal']);
+    final part = target == 0 ? 0.0 : (raised / target).clamp(0.0, 1.0);
+    final review = p['status'] == 'pending_review';
+    return _Project(
+      name: '${p['title']}',
+      stage: '${p['category']} • ${p['location']}',
+      status: switch ('${p['status']}') {
+        'pending_review' => 'Under Review',
+        'funding' => 'Approved',
+        'funded' => 'Funded',
+        'harvested' => 'Harvested',
+        'settled' => 'Settled',
+        _ => '${p['status']}',
+      },
+      raised: '\$${raised.toStringAsFixed(0)}',
+      target: '\$${target.toStringAsFixed(0)}',
+      percentage: part,
+      percentageLabel: '${(part * 100).round()}% funded',
+      progressColor: const Color(0xFFE87900),
+      statusBackground: review
+          ? const Color(0xFFFFEEE4)
+          : const Color(0xFFEAF4E9),
+      statusColor: review ? const Color(0xFF8B430A) : const Color(0xFF0D5E3C),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,19 +86,29 @@ class FarmerDashboardScreen extends StatelessWidget {
             children: [
               _DashboardHeader(kycPending: kycPending),
               const SizedBox(height: 21),
-              const _DashboardStats(),
+              _DashboardStats(
+                raised:
+                    '\$${_projects.fold<double>(0, (sum, p) => sum + _number(p['raised_amount'])).toStringAsFixed(0)}',
+                count: '${_projects.length}',
+                detail:
+                    '${_projects.where((p) => p['status'] == 'funded').length} funded • '
+                    '${_projects.where((p) => p['status'] == 'pending_review').length} in review',
+              ),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 49,
                 child: ElevatedButton(
                   onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            CreateProjectPitchScreen(kycPending: kycPending),
-                      ),
-                    );
+                    Navigator.of(context)
+                        .push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CreateProjectPitchScreen(
+                              kycPending: kycPending,
+                            ),
+                          ),
+                        )
+                        .then((_) => _load());
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF075E4D),
@@ -111,7 +148,7 @@ class FarmerDashboardScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '2026 Cycle',
+                    'All cycles',
                     style: TextStyle(
                       color: Color(0xFF5F6570),
                       fontSize: 12,
@@ -121,22 +158,25 @@ class FarmerDashboardScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 15),
-              for (var i = 0; i < _projects.length; i++) ...[
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (_projects.isEmpty)
+                const Text('No projects yet.'),
+              for (final p in _projects) ...[
                 _ProjectCard(
-                  project: _projects[i],
-                  onTap: i == 1
-                      ? () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => FarmerProjectDetailScreen(
-                                kycPending: kycPending,
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
+                  project: _toCard(p),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => FarmerProjectDetailScreen(
+                          kycPending: kycPending,
+                          projectId: int.parse('${p['id']}'),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                if (i != _projects.length - 1) const SizedBox(height: 14),
+                const SizedBox(height: 14),
               ],
             ],
           ),
@@ -153,43 +193,57 @@ class _DashboardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void openProfile() {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProfilePayoutSettingsScreen(),
+        ),
+      );
+    }
+
     return Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: const Color(0xFFEAF4E9),
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFE1E6E3)),
-          ),
-          child: const Icon(
-            Icons.agriculture_outlined,
-            color: Color(0xFF0D5E3C),
-            size: 23,
+        GestureDetector(
+          onTap: openProfile,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF4E9),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFE1E6E3)),
+            ),
+            child: const Icon(
+              Icons.agriculture_outlined,
+              color: Color(0xFF0D5E3C),
+              size: 23,
+            ),
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Good morning,',
-                style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Samuel Tabi',
-                style: TextStyle(
-                  color: Color(0xFF17202D),
-                  fontSize: 19,
-                  height: 1.05,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
+        Expanded(
+          child: GestureDetector(
+            onTap: openProfile,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Good morning,',
+                  style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  '${Api.user?['full_name'] ?? 'Farmer'}',
+                  style: const TextStyle(
+                    color: Color(0xFF17202D),
+                    fontSize: 19,
+                    height: 1.05,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Container(
@@ -230,7 +284,15 @@ class _DashboardHeader extends StatelessWidget {
 }
 
 class _DashboardStats extends StatelessWidget {
-  const _DashboardStats();
+  const _DashboardStats({
+    required this.raised,
+    required this.count,
+    required this.detail,
+  });
+
+  final String raised;
+  final String count;
+  final String detail;
 
   @override
   Widget build(BuildContext context) {
@@ -244,32 +306,23 @@ class _DashboardStats extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Total Capital Raised',
                   style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
-                  '\$18,450',
-                  style: TextStyle(
+                  raised,
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 25,
                     height: 1,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
-                  ),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  '+14% this season',
-                  style: TextStyle(
-                    color: Color(0xFF0D5E3C),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -281,28 +334,28 @@ class _DashboardStats extends StatelessWidget {
             color: const Color(0xFFE1E6E3),
             margin: const EdgeInsets.symmetric(horizontal: 18),
           ),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Active Projects',
                   style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
-                  '3',
-                  style: TextStyle(
+                  count,
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 25,
                     height: 1,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
-                  '2 funded • 1 in review',
-                  style: TextStyle(
+                  detail,
+                  style: const TextStyle(
                     color: Color(0xFF5F6570),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
