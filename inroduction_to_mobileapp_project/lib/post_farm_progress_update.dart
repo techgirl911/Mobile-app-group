@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_service.dart';
@@ -14,27 +17,112 @@ class PostFarmProgressUpdateScreen extends StatefulWidget {
 
 class _PostFarmProgressUpdateScreenState
     extends State<PostFarmProgressUpdateScreen> {
-  final _captionController = TextEditingController(
-    text:
-        'Harvesting North Plot B today. Golden maize cobs are drying cleanly '
-        'ahead of buyer pickup next Monday.',
-  );
+  final _captionController = TextEditingController();
+  final _picker = ImagePicker();
 
-  String _selectedStage = 'Harvest';
-  bool _photoAttached = true;
+  String _selectedStage = 'Planting';
+  Uint8List? _photoBytes;
+  String? _photoName;
   bool _isSubmitting = false;
-  late int _captionLength;
-
-  @override
-  void initState() {
-    super.initState();
-    _captionLength = _captionController.text.length;
-  }
+  int _captionLength = 0;
 
   @override
   void dispose() {
     _captionController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      final rawName = picked.name.trim();
+      final fileName = rawName.isNotEmpty
+          ? rawName
+          : 'update_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+      setState(() {
+        _photoBytes = bytes;
+        _photoName = fileName;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not pick photo: $e')),
+      );
+    }
+  }
+
+  void _removePhoto() {
+    setState(() {
+      _photoBytes = null;
+      _photoName = null;
+    });
+  }
+
+  Future<void> _publishUpdate() async {
+    if (_isSubmitting) return;
+
+    final description = _captionController.text.trim();
+    if (description.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an update caption.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      if (_photoBytes != null && _photoName != null) {
+        final fields = <String, String>{
+          if (widget.projectId != null) 'project_id': '${widget.projectId}',
+          'stage': _selectedStage,
+          'description': description,
+        };
+        await Api.upload(
+          '/updates',
+          fields: fields,
+          files: <String, (Uint8List, String)>{
+            'photo': (_photoBytes!, _photoName!),
+          },
+        );
+      } else {
+        final payload = <String, dynamic>{
+          if (widget.projectId != null) 'project_id': widget.projectId,
+          'stage': _selectedStage,
+          'description': description,
+        };
+        await Api.post('/updates', payload);
+      }
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Progress update published.')),
+      );
+      Navigator.of(context).maybePop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 
   @override
@@ -85,162 +173,61 @@ class _PostFarmProgressUpdateScreenState
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                child: Column(
-                  children: [
-                    const _OfflineDraftBanner(),
-                    const SizedBox(height: 20),
-                    _UpdateFormCard(
-                      selectedStage: _selectedStage,
-                      onStageSelected: (stage) =>
-                          setState(() => _selectedStage = stage),
-                      photoAttached: _photoAttached,
-                      onRemovePhoto: () =>
-                          setState(() => _photoAttached = false),
-                      onAddPhoto: _showPickerMessage,
-                      captionController: _captionController,
-                      captionLength: _captionLength,
-                      onCaptionChanged: (text) =>
-                          setState(() => _captionLength = text.length),
-                      enabled: !_isSubmitting,
-                    ),
-                  ],
+                child: _UpdateFormCard(
+                  selectedStage: _selectedStage,
+                  onStageSelected: (stage) =>
+                      setState(() => _selectedStage = stage),
+                  photoBytes: _photoBytes,
+                  photoName: _photoName,
+                  onRemovePhoto: _removePhoto,
+                  onTakePhoto: () => _pickPhoto(ImageSource.camera),
+                  onPickGallery: () => _pickPhoto(ImageSource.gallery),
+                  captionController: _captionController,
+                  captionLength: _captionLength,
+                  onCaptionChanged: (text) =>
+                      setState(() => _captionLength = text.length),
+                  enabled: !_isSubmitting,
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _isSubmitting ? null : _publishUpdate,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF075E4D),
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: const Color(0xFFF0F2F2),
-                        disabledForegroundColor: const Color(0xFF5F6570),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(11),
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _publishUpdate,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF075E4D),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFFF0F2F2),
+                    disabledForegroundColor: const Color(0xFF5F6570),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Publish Update',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Publish Update',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'If signal drops, your update will\n'
-                    'sync automatically once online.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFF5F6570),
-                      fontSize: 12,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  void _showPickerMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Photo picker is not connected yet.')),
-    );
-  }
-
-  Future<void> _publishUpdate() async {
-    if (_isSubmitting) return;
-
-    final description = _captionController.text.trim();
-    if (description.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an update caption.')),
-      );
-      return;
-    }
-
-    setState(() => _isSubmitting = true);
-
-    try {
-      final payload = <String, dynamic>{
-        if (widget.projectId != null) 'project_id': widget.projectId,
-        'stage': _selectedStage,
-        'description': description,
-        'has_photo': _photoAttached,
-      };
-
-      await Api.post('/updates', payload);
-
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Progress update published.')),
-      );
-      Navigator.of(context).maybePop(true);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    }
-  }
-}
-
-class _OfflineDraftBanner extends StatelessWidget {
-  const _OfflineDraftBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFEEE4),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.offline_pin_outlined, size: 17, color: Color(0xFF8B430A)),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Offline draft saved locally',
-              style: TextStyle(
-                color: Color(0xFF8B430A),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Text(
-            '2m ago',
-            style: TextStyle(color: Color(0xFF8B430A), fontSize: 11),
-          ),
-        ],
       ),
     );
   }
@@ -250,9 +237,11 @@ class _UpdateFormCard extends StatelessWidget {
   const _UpdateFormCard({
     required this.selectedStage,
     required this.onStageSelected,
-    required this.photoAttached,
+    required this.photoBytes,
+    required this.photoName,
     required this.onRemovePhoto,
-    required this.onAddPhoto,
+    required this.onTakePhoto,
+    required this.onPickGallery,
     required this.captionController,
     required this.captionLength,
     required this.onCaptionChanged,
@@ -261,9 +250,11 @@ class _UpdateFormCard extends StatelessWidget {
 
   final String selectedStage;
   final ValueChanged<String> onStageSelected;
-  final bool photoAttached;
+  final Uint8List? photoBytes;
+  final String? photoName;
   final VoidCallback onRemovePhoto;
-  final VoidCallback onAddPhoto;
+  final VoidCallback onTakePhoto;
+  final VoidCallback onPickGallery;
   final TextEditingController captionController;
   final int captionLength;
   final ValueChanged<String> onCaptionChanged;
@@ -271,6 +262,8 @@ class _UpdateFormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasPhoto = photoBytes != null;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
@@ -318,21 +311,34 @@ class _UpdateFormCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                photoAttached ? 'Auto-compressed (180 KB)' : '',
-                style: const TextStyle(
-                  color: Color(0xFF0D5E3C),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
+              if (hasPhoto && photoName != null)
+                Flexible(
+                  child: Text(
+                    photoName!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF0D5E3C),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 8),
-          if (photoAttached)
+          if (hasPhoto)
             Stack(
               children: [
-                const _FarmPhotoPreview(),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.memory(
+                    photoBytes!,
+                    width: double.infinity,
+                    height: 177,
+                    fit: BoxFit.cover,
+                  ),
+                ),
                 Positioned(
                   right: 8,
                   top: 8,
@@ -380,7 +386,7 @@ class _UpdateFormCard extends StatelessWidget {
                 child: _MediaActionButton(
                   icon: Icons.camera_alt_outlined,
                   label: 'Take Photo',
-                  onPressed: enabled ? onAddPhoto : () {},
+                  onPressed: enabled ? onTakePhoto : () {},
                 ),
               ),
               const SizedBox(width: 10),
@@ -388,7 +394,7 @@ class _UpdateFormCard extends StatelessWidget {
                 child: _MediaActionButton(
                   icon: Icons.photo_library_outlined,
                   label: 'Gallery',
-                  onPressed: enabled ? onAddPhoto : () {},
+                  onPressed: enabled ? onPickGallery : () {},
                 ),
               ),
             ],
@@ -425,6 +431,7 @@ class _UpdateFormCard extends StatelessWidget {
               height: 1.4,
             ),
             decoration: InputDecoration(
+              hintText: 'Describe field progress, crop/flock status, or harvest prep...',
               counterText: '',
               contentPadding: const EdgeInsets.all(13),
               enabledBorder: OutlineInputBorder(
@@ -521,59 +528,6 @@ class _MediaActionButton extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _FarmPhotoPreview extends StatelessWidget {
-  const _FarmPhotoPreview();
-
-  static const _source = 'lib/assets/post farm progress update screen.png';
-  static const _sourceWidth = 390.0;
-  static const _sourceHeight = 884.0;
-  static const _sourceLeft = 42.0;
-  static const _sourceTop = 282.0;
-  static const _sourcePhotoWidth = 306.0;
-  static const _sourcePhotoHeight = 176.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxWidth / _sourcePhotoWidth;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: SizedBox(
-            width: double.infinity,
-            height: _sourcePhotoHeight * scale,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: -_sourceLeft * scale,
-                  top: -_sourceTop * scale,
-                  width: _sourceWidth * scale,
-                  height: _sourceHeight * scale,
-                  child: Image.asset(
-                    _source,
-                    fit: BoxFit.fill,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const ColoredBox(
-                          color: Color(0xFF4B7543),
-                          child: Center(
-                            child: Icon(
-                              Icons.image_not_supported_outlined,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

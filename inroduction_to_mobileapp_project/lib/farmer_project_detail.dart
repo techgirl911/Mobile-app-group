@@ -66,6 +66,18 @@ class _FarmerProjectDetailScreenState extends State<FarmerProjectDetailScreen> {
     }
   }
 
+  Future<void> _openProgressUpdate(int activeProjectId) async {
+    final targetId = activeProjectId > 0 ? activeProjectId : widget.projectId;
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => PostFarmProgressUpdateScreen(projectId: targetId),
+      ),
+    );
+    if (updated == true && mounted && targetId != null && targetId > 0) {
+      await _loadProject(targetId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -161,13 +173,7 @@ class _FarmerProjectDetailScreenState extends State<FarmerProjectDetailScreen> {
                 SizedBox(
                   height: 34,
                   child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const PostFarmProgressUpdateScreen(),
-                        ),
-                      );
-                    },
+                    onPressed: () => _openProgressUpdate(project.id),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF075E4D),
                       foregroundColor: Colors.white,
@@ -315,31 +321,7 @@ class _FarmerProjectDetail {
         projectedRoi: '19.2% / cycle',
         estHarvestYield: '14.2 metric tons',
         payoutDate: 'Feb 18, 2027',
-        updates: [
-          _ProjectUpdateItem(
-            stage: 'Harvest Prep',
-            date: 'Dec 21, 2026',
-            detail:
-                'First drying racks filled. Moisture levels\n'
-                'tested at 14% across North Plot B.',
-            photoTop: 612,
-          ),
-          _ProjectUpdateItem(
-            stage: 'Growth',
-            date: 'Nov 12, 2026',
-            detail:
-                'Organic fertilizer top-dressing completed\n'
-                'after steady November rains.',
-            photoTop: 805,
-          ),
-          _ProjectUpdateItem(
-            stage: 'Planting',
-            date: 'Sep 18, 2026',
-            detail:
-                'All 4.5 hectares seeded with certified\n'
-                'hybrid maize and soy intercrop.',
-          ),
-        ],
+        updates: [],
       );
 
   factory _FarmerProjectDetail.fromJson(
@@ -348,11 +330,15 @@ class _FarmerProjectDetail {
   ) {
     final raisedVal = double.tryParse('${json['raised_amount'] ?? 0}') ?? 0;
     final goalVal = double.tryParse('${json['funding_goal'] ?? 0}') ?? 0;
-    final progressVal = goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
+    final progressVal =
+        goalVal > 0 ? (raisedVal / goalVal).clamp(0.0, 1.0) : 0.0;
     final pct = (progressVal * 100).round();
     final cycleMonths = int.tryParse('${json['cycle_months'] ?? 0}') ?? 0;
     final roiVal = json['expected_roi'] ?? json['estimated_roi'];
-    final backers = int.tryParse('${json['backers_count'] ?? json['investor_count'] ?? 0}') ?? 0;
+    final backers = int.tryParse(
+          '${json['backers_count'] ?? json['investor_count'] ?? 0}',
+        ) ??
+        0;
     final rawStatus = '${json['status'] ?? ''}'.replaceAll('_', ' ').trim();
 
     final updates = rawUpdates
@@ -383,21 +369,30 @@ class _ProjectUpdateItem {
     required this.stage,
     required this.date,
     required this.detail,
-    this.photoTop,
+    this.photoUrl,
   });
 
   final String stage;
   final String date;
   final String detail;
-  final double? photoTop;
+  final String? photoUrl;
 
   factory _ProjectUpdateItem.fromJson(Map<String, dynamic> json) {
     final createdAt = '${json['created_at'] ?? json['date'] ?? ''}';
-    final dateText = createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
+    final dateText =
+        createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
+    final rawPhoto = '${json['photo_url'] ?? json['image_url'] ?? json['photo'] ?? ''}'.trim();
+    final resolvedPhoto = rawPhoto.isEmpty
+        ? null
+        : (rawPhoto.startsWith('http://') || rawPhoto.startsWith('https://')
+            ? rawPhoto
+            : '${Api.baseUrl}${rawPhoto.startsWith('/') ? '' : '/'}$rawPhoto');
+
     return _ProjectUpdateItem(
       stage: '${json['stage'] ?? json['title'] ?? 'Update'}',
       date: dateText.isNotEmpty ? dateText : 'Recent',
       detail: '${json['description'] ?? json['content'] ?? json['body'] ?? ''}',
+      photoUrl: resolvedPhoto,
     );
   }
 }
@@ -679,7 +674,7 @@ class _ProgressTimeline extends StatelessWidget {
                     : (i == updates.length - 1
                         ? const Color(0xFF68716D)
                         : const Color(0xFF0D5E3C)),
-                photoTop: updates[i].photoTop,
+                photoUrl: updates[i].photoUrl,
               ),
               if (i != updates.length - 1) const _TimelineStem(height: 20),
             ],
@@ -697,7 +692,7 @@ class _ProgressEntry extends StatelessWidget {
     required this.dotColor,
     required this.tagBackground,
     required this.tagForeground,
-    this.photoTop,
+    this.photoUrl,
   });
 
   final String stage;
@@ -706,7 +701,7 @@ class _ProgressEntry extends StatelessWidget {
   final Color dotColor;
   final Color tagBackground;
   final Color tagForeground;
-  final double? photoTop;
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -772,9 +767,19 @@ class _ProgressEntry extends StatelessWidget {
                   height: 1.4,
                 ),
               ),
-              if (photoTop != null) ...[
+              if (photoUrl != null) ...[
                 const SizedBox(height: 8),
-                _ReferencePhoto(photoTop: photoTop!),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.network(
+                    photoUrl!,
+                    width: double.infinity,
+                    height: 140,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
+                ),
               ],
             ],
           ),
@@ -808,61 +813,6 @@ class _TimelineStem extends StatelessWidget {
           const SizedBox(width: 14),
         ],
       ),
-    );
-  }
-}
-
-class _ReferencePhoto extends StatelessWidget {
-  const _ReferencePhoto({required this.photoTop});
-
-  final double photoTop;
-
-  static const _source =
-      'lib/assets/farmer project detail and timeline screen.png';
-  static const _sourceWidth = 390.0;
-  static const _sourceHeight = 1030.0;
-  static const _sourceLeft = 68.0;
-  static const _sourcePhotoWidth = 280.0;
-  static const _sourcePhotoHeight = 94.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxWidth / _sourcePhotoWidth;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: SizedBox(
-            width: double.infinity,
-            height: _sourcePhotoHeight * scale,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: -_sourceLeft * scale,
-                  top: -photoTop * scale,
-                  width: _sourceWidth * scale,
-                  height: _sourceHeight * scale,
-                  child: Image.asset(
-                    _source,
-                    fit: BoxFit.fill,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const ColoredBox(
-                          color: Color(0xFF4B7543),
-                          child: Center(
-                            child: Icon(
-                              Icons.image_not_supported_outlined,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
