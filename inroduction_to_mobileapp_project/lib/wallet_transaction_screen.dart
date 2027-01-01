@@ -12,7 +12,8 @@ class WalletTransactionScreen extends StatefulWidget {
   const WalletTransactionScreen({super.key});
 
   @override
-  State<WalletTransactionScreen> createState() => _WalletTransactionScreenState();
+  State<WalletTransactionScreen> createState() =>
+      _WalletTransactionScreenState();
 }
 
 class _WalletTransactionScreenState extends State<WalletTransactionScreen> {
@@ -74,9 +75,7 @@ class _WalletTransactionScreenState extends State<WalletTransactionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAF8),
-      body: SafeArea(
-        child: _buildBody(context),
-      ),
+      body: SafeArea(child: _buildBody(context)),
       bottomNavigationBar: InvestorBottomNavigationBar(
         selectedTab: InvestorNavTab.wallet,
         onSelected: (tab) {
@@ -213,11 +212,11 @@ class _WalletHistoryData {
   final List<_WalletTransaction> transactions;
 
   factory _WalletHistoryData.empty() => const _WalletHistoryData(
-        availableBalance: 0,
-        escrowLocked: 0,
-        linkedBadge: 'MTN MoMo Linked',
-        transactions: [],
-      );
+    availableBalance: 0,
+    escrowLocked: 0,
+    linkedBadge: 'MTN MoMo Linked',
+    transactions: [],
+  );
 
   factory _WalletHistoryData.fromJson(Map<String, dynamic> json) {
     final wallet = json['wallet'] is Map
@@ -227,27 +226,31 @@ class _WalletHistoryData {
     final rawList = json['transactions'] is List
         ? json['transactions'] as List<dynamic>
         : (json['history'] is List
-            ? json['history'] as List<dynamic>
-            : (json['items'] is List
-                ? json['items'] as List<dynamic>
-                : <dynamic>[]));
+              ? json['history'] as List<dynamic>
+              : (json['items'] is List
+                    ? json['items'] as List<dynamic>
+                    : <dynamic>[]));
 
     final txs = rawList
         .whereType()
         .map((e) => _WalletTransaction.fromJson(Map<String, dynamic>.from(e)))
         .toList();
 
-    final available = double.tryParse(
+    final available =
+        double.tryParse(
           '${wallet['available_balance'] ?? wallet['balance'] ?? json['available_balance'] ?? json['balance'] ?? 0}',
         ) ??
         0;
 
-    final escrow = double.tryParse(
+    final escrow =
+        double.tryParse(
           '${wallet['escrow_locked'] ?? wallet['locked_balance'] ?? json['escrow_locked'] ?? 0}',
         ) ??
         0;
 
-    final linkedText = '${json['linked_method'] ?? wallet['linked_method'] ?? 'MTN MoMo Linked'}'.trim();
+    final linkedText =
+        '${json['linked_method'] ?? wallet['linked_method'] ?? 'MTN MoMo Linked'}'
+            .trim();
 
     return _WalletHistoryData(
       availableBalance: available,
@@ -472,11 +475,11 @@ class _WalletTransaction {
   factory _WalletTransaction.fromJson(Map<String, dynamic> json) {
     final rawType = '${json['type'] ?? ''}'.toLowerCase().trim();
     final rawAmount = double.tryParse('${json['amount'] ?? 0}') ?? 0;
-    final isCredit = rawType.contains('deposit') ||
+    final isCredit =
+        rawType.contains('deposit') ||
         rawType.contains('payout') ||
         rawType.contains('refund') ||
-        rawType.contains('credit') ||
-        rawAmount > 0;
+        rawType.contains('credit');
 
     final absVal = rawAmount.abs().toStringAsFixed(2);
     final formattedAmount = isCredit ? '+\$$absVal' : '-\$$absVal';
@@ -508,7 +511,8 @@ class _WalletTransaction {
 
     return _WalletTransaction(
       icon: icon,
-      title: '${json['title'] ?? json['description'] ?? (rawType.isNotEmpty ? rawType : 'Wallet Transaction')}',
+      title:
+          '${json['title'] ?? json['description'] ?? (rawType.isNotEmpty ? rawType : 'Wallet Transaction')}',
       date: shortDate.isNotEmpty ? shortDate : 'Recent',
       amountText: formattedAmount,
       iconColor: iconColor,
