@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api_service.dart';
 import 'admin_console_sidebar.dart';
 import 'admin_harvest_settlement_calculator.dart';
 import 'admin_payout_distribution_receipts.dart';
@@ -16,9 +17,50 @@ class AdminKycReviewQueueScreen extends StatefulWidget {
 class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
   final _searchController = TextEditingController();
   final _noteController = TextEditingController();
-  final List<_KycApplicant> _applications = List.of(_initialApplications);
+  final List<_KycApplicant> _applications = [];
   String _search = '';
-  String _selectedId = 'samuel';
+  String _selectedId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await Api.get('/admin/kyc') as List;
+      if (!mounted) return;
+      setState(() {
+        _applications
+          ..clear()
+          ..addAll(data.map((j) => _KycApplicant.fromJson(j)));
+        final visible = _visibleApplications;
+        if (!visible.any((a) => a.id == _selectedId)) {
+          _selectedId = visible.isEmpty ? '' : visible.first.id;
+        }
+      });
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Widget _reviewPanelOrEmpty() {
+    final application = _selectedApplication;
+    if (application == null) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('No application selected.'),
+      );
+    }
+    return _buildReviewPanel(application);
+  }
+
   bool _showAll = false;
 
   List<_KycApplicant> get _visibleApplications {
@@ -37,11 +79,11 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
     }).toList();
   }
 
-  _KycApplicant get _selectedApplication {
+  _KycApplicant? get _selectedApplication {
     for (final application in _applications) {
       if (application.id == _selectedId) return application;
     }
-    return _applications.first;
+    return null;
   }
 
   int get _pendingCount => _applications
@@ -137,7 +179,7 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
               children: [
                 _buildQueueTable(),
                 const SizedBox(height: 20),
-                _buildReviewPanel(_selectedApplication),
+                _reviewPanelOrEmpty(),
               ],
             )
           else
@@ -146,10 +188,7 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
               children: [
                 Expanded(flex: 60, child: _buildQueueTable()),
                 const SizedBox(width: 24),
-                Expanded(
-                  flex: 42,
-                  child: _buildReviewPanel(_selectedApplication),
-                ),
+                Expanded(flex: 42, child: _reviewPanelOrEmpty()),
               ],
             ),
         ],
@@ -261,33 +300,16 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
   }
 
   Widget _buildMetrics(bool narrow) {
+    int count(String status) =>
+        _applications.where((a) => a.status == status).length;
     final metrics = [
       _QueueMetric(
         title: 'Pending Verifications',
         value: _pendingCount.toString(),
-        badge: 'SLA < 2h',
-        badgeColor: Color(0xFFFFEEE4),
-        badgeTextColor: Color(0xFF8B430A),
       ),
-      _QueueMetric(
-        title: 'Avg. Review Time',
-        value: '14m',
-        badge: '-18% wk',
-        badgeColor: Color(0xFFEAF4E9),
-        badgeTextColor: Color(0xFF155B35),
-      ),
-      _QueueMetric(
-        title: 'Approval Rate (30d)',
-        value: '91.4%',
-        sideText: '128 / 140',
-      ),
-      _QueueMetric(
-        title: 'Flagged Mismatches',
-        value: '1',
-        badge: 'Needs Eye',
-        badgeColor: Color(0xFFFDECEC),
-        badgeTextColor: Color(0xFFB61618),
-      ),
+      _QueueMetric(title: 'Approved', value: '${count('Approved')}'),
+      _QueueMetric(title: 'Rejected', value: '${count('Rejected')}'),
+      _QueueMetric(title: 'Flagged Mismatches', value: '${count('Flagged')}'),
     ];
 
     if (narrow) {
@@ -431,17 +453,10 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
           const SizedBox(height: 16),
           const Divider(height: 1, color: Color(0xFFDCE3E8)),
           const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: _GovernmentIdPreview(application: application)),
-              const SizedBox(width: 16),
-              Expanded(child: _SelfiePreview(application: application)),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const _AutomatedChecksPanel(),
-          const SizedBox(height: 20),
+          for (final side in const ['front', 'back', 'selfie']) ...[
+            _DocumentImage(id: application.id, side: side),
+            const SizedBox(height: 14),
+          ],
           const Text(
             'Reviewer Note (Optional)',
             style: TextStyle(
@@ -502,14 +517,52 @@ class _AdminKycReviewQueueScreenState extends State<AdminKycReviewQueueScreen> {
     );
   }
 
-  void _setApplicationStatus(_KycApplicant application, String status) {
-    final index = _applications.indexWhere((item) => item.id == application.id);
-    if (index == -1) return;
-    setState(() {
-      _applications[index] = application.copyWith(status: status);
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${application.name} marked $status.')),
+  Future<void> _setApplicationStatus(
+    _KycApplicant application,
+    String status,
+  ) async {
+    try {
+      await Api.patch('/admin/kyc/${application.id}', {
+        'decision': status.toLowerCase(),
+        'note': _noteController.text.trim(),
+      });
+      _noteController.clear();
+      _message('${application.name} marked $status.');
+      await _load();
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+}
+
+class _DocumentImage extends StatelessWidget {
+  const _DocumentImage({required this.id, required this.side});
+
+  final String id;
+  final String side;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = '${Api.baseUrl}/api/admin/kyc/$id/file/$side';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          side.toUpperCase(),
+          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Image.network(
+          url,
+          key: ValueKey(url),
+          headers: {'Authorization': 'Bearer ${Api.token}'},
+          height: 180,
+          width: double.infinity,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) =>
+              const Text('No picture available'),
+        ),
+      ],
     );
   }
 }
@@ -795,9 +848,9 @@ class _QueueApplicantRow extends StatelessWidget {
                 Expanded(
                   flex: 17,
                   child: Text(
-                    '${application.faceMatch}%',
+                    application.faceMatch,
                     style: TextStyle(
-                      color: faceScore < 75
+                      color: faceScore > 0 && faceScore < 75
                           ? const Color(0xFFB61618)
                           : const Color(0xFF155B35),
                       fontSize: 12,
@@ -914,352 +967,6 @@ class _StatusBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
-    );
-  }
-}
-
-class _GovernmentIdPreview extends StatelessWidget {
-  const _GovernmentIdPreview({required this.application});
-
-  final _KycApplicant application;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 294,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF8),
-        border: Border.all(color: const Color(0xFFDCE3E8)),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
-                child: Text(
-                  'GOVERNMENT\nID',
-                  style: TextStyle(
-                    color: Color(0xFF5F6862),
-                    fontSize: 10,
-                    height: 1.3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const Text(
-                'Front &\nBack',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: Color(0xFF155B35),
-                  fontSize: 10,
-                  height: 1.3,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: const Color(0xFFDCE3E8)),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'REPUBLIQUE\nDU CAMEROUN',
-                          style: TextStyle(
-                            color: Color(0xFF155B35),
-                            fontSize: 9,
-                            height: 1.2,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.badge_outlined,
-                        color: Color(0xFF155B35),
-                        size: 15,
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 12, color: Color(0xFFDCE3E8)),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (application.id == 'samuel')
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: _AdminScreenshotCrop(
-                              x: 909,
-                              y: 526,
-                              cropWidth: 50,
-                              cropHeight: 56,
-                              width: 39,
-                              height: 48,
-                            ),
-                          )
-                        else
-                          Container(
-                            width: 39,
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEAF4E9),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              application.initials,
-                              style: const TextStyle(
-                                color: Color(0xFF155B35),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                application.idName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF17201D),
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                'DOB:\n${application.dateOfBirth}',
-                                style: const TextStyle(
-                                  color: Color(0xFF5F6862),
-                                  fontSize: 9,
-                                  height: 1.25,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                application.documentId,
-                                style: const TextStyle(
-                                  color: Color(0xFF17201D),
-                                  fontSize: 9,
-                                  height: 1.25,
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text.rich(
-            TextSpan(
-              style: const TextStyle(color: Color(0xFF5F6862), fontSize: 10),
-              children: [
-                const TextSpan(text: 'OCR Confidence: '),
-                TextSpan(
-                  text: application.ocrConfidence,
-                  style: const TextStyle(
-                    color: Color(0xFF17201D),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SelfiePreview extends StatelessWidget {
-  const _SelfiePreview({required this.application});
-
-  final _KycApplicant application;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 294,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF8),
-        border: Border.all(color: const Color(0xFFDCE3E8)),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'LIVE\nSELFIE',
-                  style: TextStyle(
-                    color: Color(0xFF5F6862),
-                    fontSize: 10,
-                    height: 1.3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF4E9),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  '${application.faceMatch}% Match',
-                  style: const TextStyle(
-                    color: Color(0xFF155B35),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: application.id == 'samuel'
-                  ? const _AdminScreenshotCrop(
-                      x: 1076,
-                      y: 443,
-                      cropWidth: 144,
-                      cropHeight: 103,
-                      width: double.infinity,
-                      height: double.infinity,
-                    )
-                  : Container(
-                      width: double.infinity,
-                      color: const Color(0xFFEAF4E9),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.person,
-                        size: 52,
-                        color: const Color(0x8C155B35),
-                      ),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Liveness Check:',
-            style: TextStyle(color: Color(0xFF5F6862), fontSize: 10),
-          ),
-          Text(
-            application.liveness,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF155B35),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AutomatedChecksPanel extends StatelessWidget {
-  const _AutomatedChecksPanel();
-
-  static const _checks = [
-    'ID Expiry Valid (2031)',
-    'No Duplicate Accounts',
-    'Phone OTP Verified',
-    'MoMo Name Match',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF8),
-        border: Border.all(color: const Color(0xFFDCE3E8)),
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Automated Checks',
-            style: TextStyle(
-              color: Color(0xFF17201D),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (var row = 0; row < 2; row++) ...[
-            if (row > 0) const SizedBox(height: 9),
-            Row(
-              children: [
-                Expanded(child: _AutomatedCheck(label: _checks[row * 2])),
-                Expanded(child: _AutomatedCheck(label: _checks[row * 2 + 1])),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AutomatedCheck extends StatelessWidget {
-  const _AutomatedCheck({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Icon(
-          Icons.check_circle_outline,
-          size: 16,
-          color: Color(0xFF155B35),
-        ),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFF17201D), fontSize: 10),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1390,6 +1097,34 @@ class _KycApplicant {
   final String ocrConfidence;
   final String liveness;
 
+  factory _KycApplicant.fromJson(dynamic j) {
+    final name = '${j['full_name']}'.trim();
+    final status = '${j['status']}';
+    return _KycApplicant(
+      id: '${j['id']}',
+      name: name,
+      initials: name
+          .split(' ')
+          .where((w) => w.isNotEmpty)
+          .take(2)
+          .map((w) => w[0].toUpperCase())
+          .join(),
+      region: '${j['role']}',
+      phone: '${j['phone'] ?? ''}',
+      submitted: '${j['created_at']}'.split('T').first,
+      documentType: '${j['document_type']}'.replaceAll('_', ' '),
+      documentId: '#${j['id']}',
+      faceMatch: '—',
+      status: status.isEmpty
+          ? status
+          : status[0].toUpperCase() + status.substring(1),
+      idName: name,
+      dateOfBirth: '',
+      ocrConfidence: '',
+      liveness: '',
+    );
+  }
+
   _KycApplicant copyWith({String? status}) => _KycApplicant(
     id: id,
     name: name,
@@ -1407,198 +1142,3 @@ class _KycApplicant {
     liveness: liveness,
   );
 }
-
-final _initialApplications = <_KycApplicant>[
-  const _KycApplicant(
-    id: 'samuel',
-    name: 'Samuel Tabi',
-    initials: 'ST',
-    region: 'Mbalmayo, Centre',
-    phone: '+237 677 412 890',
-    submitted: '24m ago',
-    documentType: 'National ID',
-    documentId: 'CM-2024-88412',
-    faceMatch: '96.2',
-    status: 'Pending',
-    idName: 'TABI S...',
-    dateOfBirth: '14/05/1986',
-    ocrConfidence: '99.1%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'beatrice',
-    name: "Beatrice N'Gozi",
-    initials: 'BN',
-    region: 'Bafoussam, West',
-    phone: '+237 675 210 438',
-    submitted: '38m ago',
-    documentType: 'National ID',
-    documentId: 'CM-2023-41905',
-    faceMatch: '94.8',
-    status: 'Pending',
-    idName: "N'GOZI B...",
-    dateOfBirth: '08/11/1991',
-    ocrConfidence: '97.8%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'ibrahim',
-    name: 'Ibrahim Musa',
-    initials: 'IM',
-    region: 'Garoua, North',
-    phone: '+237 699 801 256',
-    submitted: '51m ago',
-    documentType: 'Voter Card',
-    documentId: 'CM-2022-77310',
-    faceMatch: '91.5',
-    status: 'Pending',
-    idName: 'MUSA I...',
-    dateOfBirth: '21/03/1982',
-    ocrConfidence: '95.7%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'chantal',
-    name: 'Chantal Mbarga',
-    initials: 'CM',
-    region: 'Douala, Littoral',
-    phone: '+237 690 114 053',
-    submitted: '1h ago',
-    documentType: 'Passport',
-    documentId: 'P-8840129',
-    faceMatch: '68.4',
-    status: 'Flagged',
-    idName: 'MBARGA C...',
-    dateOfBirth: '02/09/1990',
-    ocrConfidence: '88.2%',
-    liveness: 'Review Required',
-  ),
-  const _KycApplicant(
-    id: 'emmanuel',
-    name: 'Emmanuel Nfor',
-    initials: 'EN',
-    region: 'Bamenda, North-West',
-    phone: '+237 678 442 190',
-    submitted: '2h ago',
-    documentType: 'National ID',
-    documentId: 'CM-2024-12087',
-    faceMatch: '97.1',
-    status: 'Approved',
-    idName: 'NFOR E...',
-    dateOfBirth: '18/06/1984',
-    ocrConfidence: '98.9%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'grace',
-    name: 'Grace Ewane',
-    initials: 'GE',
-    region: 'Limbe, South-West',
-    phone: '+237 676 221 501',
-    submitted: '3h ago',
-    documentType: 'National ID',
-    documentId: 'CM-2021-69014',
-    faceMatch: '95.7',
-    status: 'Approved',
-    idName: 'EWANE G...',
-    dateOfBirth: '11/12/1988',
-    ocrConfidence: '98.4%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'paul',
-    name: 'Paul Atangana',
-    initials: 'PA',
-    region: 'Ebolowa, South',
-    phone: '+237 671 802 177',
-    submitted: '4h ago',
-    documentType: 'National ID',
-    documentId: 'CM-2020-55731',
-    faceMatch: '93.8',
-    status: 'Approved',
-    idName: 'ATANGANA P...',
-    dateOfBirth: '09/01/1980',
-    ocrConfidence: '96.4%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'esther',
-    name: 'Esther Manka',
-    initials: 'EM',
-    region: 'Buea, South-West',
-    phone: '+237 680 345 102',
-    submitted: '5h ago',
-    documentType: 'Passport',
-    documentId: 'P-7716438',
-    faceMatch: '92.6',
-    status: 'Rejected',
-    idName: 'MANKA E...',
-    dateOfBirth: '26/07/1994',
-    ocrConfidence: '91.8%',
-    liveness: 'Review Required',
-  ),
-  const _KycApplicant(
-    id: 'joseph',
-    name: 'Josephine Fomukong',
-    initials: 'JF',
-    region: 'Bamenda, North-West',
-    phone: '+237 677 480 311',
-    submitted: 'Yesterday',
-    documentType: 'National ID',
-    documentId: 'CM-2021-10367',
-    faceMatch: '96.8',
-    status: 'Approved',
-    idName: 'FOMUKONG J...',
-    dateOfBirth: '03/04/1987',
-    ocrConfidence: '99.0%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'daniel',
-    name: 'Daniel Ngu',
-    initials: 'DN',
-    region: 'Kribi, South',
-    phone: '+237 691 084 212',
-    submitted: 'Yesterday',
-    documentType: 'Voter Card',
-    documentId: 'CM-2022-86002',
-    faceMatch: '94.1',
-    status: 'Approved',
-    idName: 'NGU D...',
-    dateOfBirth: '12/02/1985',
-    ocrConfidence: '97.3%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'miriam',
-    name: 'Miriam Tchoumi',
-    initials: 'MT',
-    region: 'Bafoussam, West',
-    phone: '+237 677 772 104',
-    submitted: 'Yesterday',
-    documentType: 'National ID',
-    documentId: 'CM-2023-39012',
-    faceMatch: '95.4',
-    status: 'Approved',
-    idName: 'TCHOUMI M...',
-    dateOfBirth: '30/10/1992',
-    ocrConfidence: '98.2%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-  const _KycApplicant(
-    id: 'francis',
-    name: 'Francis Ekane',
-    initials: 'FE',
-    region: 'Edéa, Littoral',
-    phone: '+237 690 553 220',
-    submitted: '2 days ago',
-    documentType: 'National ID',
-    documentId: 'CM-2020-11948',
-    faceMatch: '92.9',
-    status: 'Approved',
-    idName: 'EKANE F...',
-    dateOfBirth: '17/08/1981',
-    ocrConfidence: '96.8%',
-    liveness: 'Passed (Blink + Turn)',
-  ),
-];

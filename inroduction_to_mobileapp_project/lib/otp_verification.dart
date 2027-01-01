@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'ADMIN/admin_kyc_review_queue.dart';
 import 'api_service.dart';
 import 'farmer_kyc.dart';
 
@@ -33,9 +34,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     try {
       await Api.verifyOtp(login, code);
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const FarmerKycScreen()));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Api.user?['role'] == 'admin'
+              ? const AdminKycReviewQueueScreen()
+              : const FarmerKycScreen(),
+        ),
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
