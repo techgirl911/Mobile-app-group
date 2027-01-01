@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+
 class ProfilePayoutSettingsScreen extends StatefulWidget {
   const ProfilePayoutSettingsScreen({super.key});
 
@@ -10,14 +12,106 @@ class ProfilePayoutSettingsScreen extends StatefulWidget {
 
 class _ProfilePayoutSettingsScreenState
     extends State<ProfilePayoutSettingsScreen> {
-  final _phoneController = TextEditingController(text: '+237 6 74 28 91 04');
-  final _emailController = TextEditingController(
-    text: 'amara.ndiaye@fambase.co',
-  );
-  final _locationController = TextEditingController(text: 'Douala, Cameroon');
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _locationController = TextEditingController();
 
   bool _editing = false;
-  _PayoutMethod _primaryMethod = _PayoutMethod.mtn;
+  String _name = '';
+  String _subtitle = '';
+  String _kycStatus = '';
+  List<dynamic> _accounts = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  // Runs a server call and shows any error
+  Future<void> _run(Future<void> Function() work) async {
+    try {
+      await work();
+    } on ApiException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  Future<void> _load() => _run(() async {
+    final user = await Api.get('/profile');
+    final accounts = await Api.get('/profile/payout-methods') as List;
+    if (!mounted) return;
+    final role = '${user['role']}';
+    setState(() {
+      _name = '${user['full_name']}';
+      _subtitle =
+          '${role[0].toUpperCase()}${role.substring(1)} • '
+          'Member since ${'${user['created_at']}'.split('-').first}';
+      _kycStatus = '${user['kyc_status']}';
+      _phoneController.text = '${user['phone'] ?? ''}';
+      _emailController.text = '${user['email'] ?? ''}';
+      _locationController.text = '${user['city'] ?? ''}';
+      _accounts = accounts.where((a) => a['provider'] != 'bank').toList();
+    });
+  });
+
+  Future<void> _toggleEdit() async {
+    if (!_editing) {
+      setState(() => _editing = true);
+      return;
+    }
+    await _run(() async {
+      await Api.patch('/profile', {
+        'email': _emailController.text.trim(),
+        'city': _locationController.text.trim(),
+      });
+      if (!mounted) return;
+      setState(() => _editing = false);
+      _message('Profile updated');
+    });
+  }
+
+  Future<void> _makePrimary(dynamic id) => _run(() async {
+    await Api.patch('/profile/payout-methods/$id/primary');
+    await _load();
+  });
+
+  Future<void> _addNumber(_PayoutMethod method) async {
+    final number = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${method.label} number'),
+        content: TextField(
+          controller: number,
+          keyboardType: TextInputType.phone,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await Api.post('/profile/payout-methods', {
+        'provider': method.provider,
+        'accountNumber': number.text.trim(),
+      });
+      await _load();
+    });
+  }
 
   @override
   void dispose() {
@@ -58,19 +152,23 @@ class _ProfilePayoutSettingsScreenState
                 ],
               ),
               const SizedBox(height: 24),
-              const _ProfileCard(),
+              _ProfileCard(
+                name: _name,
+                subtitle: _subtitle,
+                kycStatus: _kycStatus,
+              ),
               const SizedBox(height: 24),
               _ContactDetailsCard(
                 editing: _editing,
                 phoneController: _phoneController,
                 emailController: _emailController,
                 locationController: _locationController,
-                onEdit: () => setState(() => _editing = !_editing),
+                onEdit: _toggleEdit,
               ),
               const SizedBox(height: 24),
               _PayoutAccountsCard(
-                primaryMethod: _primaryMethod,
-                onSelect: (method) => setState(() => _primaryMethod = method),
+                accounts: _accounts,
+                onSelect: _makePrimary,
                 onAddMethod: _showAddMethodSheet,
               ),
             ],
@@ -114,8 +212,8 @@ class _ProfilePayoutSettingsScreenState
                   leading: _PayoutMethodIcon(method: method),
                   title: Text(method.label),
                   onTap: () {
-                    setState(() => _primaryMethod = method);
                     Navigator.of(context).pop();
+                    _addNumber(method);
                   },
                 ),
             ],
@@ -151,7 +249,15 @@ class _BackButton extends StatelessWidget {
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard();
+  const _ProfileCard({
+    required this.name,
+    required this.subtitle,
+    required this.kycStatus,
+  });
+
+  final String name;
+  final String subtitle;
+  final String kycStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -175,25 +281,31 @@ class _ProfileCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 16),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Amara Ndiaye',
-                  style: TextStyle(
+                  name,
+                  style: const TextStyle(
                     color: Color(0xFF17202D),
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
-                  'Investor • Member since 2026',
-                  style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
+                  subtitle,
+                  style: const TextStyle(
+                    color: Color(0xFF5F6570),
+                    fontSize: 12,
+                  ),
                 ),
-                SizedBox(height: 7),
-                _KycVerifiedBadge(),
+                const SizedBox(height: 7),
+                if (kycStatus == 'approved')
+                  const _KycVerifiedBadge()
+                else if (kycStatus.isNotEmpty)
+                  Text('KYC: ${kycStatus.replaceAll('_', ' ')}'),
               ],
             ),
           ),
@@ -299,7 +411,7 @@ class _ContactDetailsCard extends StatelessWidget {
           _ContactField(
             label: 'Phone number',
             controller: phoneController,
-            editing: editing,
+            editing: false,
           ),
           const SizedBox(height: 12),
           _ContactField(
@@ -381,9 +493,9 @@ extension on _PayoutMethod {
     _PayoutMethod.orange => 'Orange Money',
   };
 
-  String get account => switch (this) {
-    _PayoutMethod.mtn => '+237 674 •• 91 04',
-    _PayoutMethod.orange => '+237 691 •• 34 12',
+  String get provider => switch (this) {
+    _PayoutMethod.mtn => 'mtn_momo',
+    _PayoutMethod.orange => 'orange_money',
   };
 
   Color get accent => switch (this) {
@@ -404,13 +516,13 @@ extension on _PayoutMethod {
 
 class _PayoutAccountsCard extends StatelessWidget {
   const _PayoutAccountsCard({
-    required this.primaryMethod,
+    required this.accounts,
     required this.onSelect,
     required this.onAddMethod,
   });
 
-  final _PayoutMethod primaryMethod;
-  final ValueChanged<_PayoutMethod> onSelect;
+  final List<dynamic> accounts;
+  final ValueChanged<dynamic> onSelect;
   final VoidCallback onAddMethod;
 
   @override
@@ -440,13 +552,17 @@ class _PayoutAccountsCard extends StatelessWidget {
             style: TextStyle(color: Color(0xFF5F6570), fontSize: 12),
           ),
           const SizedBox(height: 16),
-          for (final method in _PayoutMethod.values) ...[
+          if (accounts.isEmpty) const Text('No payout account yet.'),
+          for (final item in accounts) ...[
             _PayoutAccountTile(
-              method: method,
-              primary: method == primaryMethod,
-              onTap: () => onSelect(method),
+              method: item['provider'] == 'mtn_momo'
+                  ? _PayoutMethod.mtn
+                  : _PayoutMethod.orange,
+              account: '${item['account_number']}',
+              primary: item['is_primary'] == true,
+              onTap: () => onSelect(item['id']),
             ),
-            if (method != _PayoutMethod.values.last) const SizedBox(height: 10),
+            const SizedBox(height: 10),
           ],
           const SizedBox(height: 15),
           const Divider(height: 1, color: Color(0xFFE1E6E3)),
@@ -483,11 +599,13 @@ class _PayoutAccountsCard extends StatelessWidget {
 class _PayoutAccountTile extends StatelessWidget {
   const _PayoutAccountTile({
     required this.method,
+    required this.account,
     required this.primary,
     required this.onTap,
   });
 
   final _PayoutMethod method;
+  final String account;
   final bool primary;
   final VoidCallback onTap;
 
@@ -525,7 +643,7 @@ class _PayoutAccountTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    method.account,
+                    account,
                     style: const TextStyle(
                       color: Color(0xFF5F6570),
                       fontSize: 13,
