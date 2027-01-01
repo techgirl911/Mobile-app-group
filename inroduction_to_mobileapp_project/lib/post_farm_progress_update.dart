@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+
 class PostFarmProgressUpdateScreen extends StatefulWidget {
-  const PostFarmProgressUpdateScreen({super.key});
+  const PostFarmProgressUpdateScreen({super.key, this.projectId});
+
+  final int? projectId;
 
   @override
   State<PostFarmProgressUpdateScreen> createState() =>
@@ -18,7 +22,14 @@ class _PostFarmProgressUpdateScreenState
 
   String _selectedStage = 'Harvest';
   bool _photoAttached = true;
-  int _captionLength = 102;
+  bool _isSubmitting = false;
+  late int _captionLength;
+
+  @override
+  void initState() {
+    super.initState();
+    _captionLength = _captionController.text.length;
+  }
 
   @override
   void dispose() {
@@ -90,6 +101,7 @@ class _PostFarmProgressUpdateScreenState
                       captionLength: _captionLength,
                       onCaptionChanged: (text) =>
                           setState(() => _captionLength = text.length),
+                      enabled: !_isSubmitting,
                     ),
                   ],
                 ),
@@ -103,22 +115,33 @@ class _PostFarmProgressUpdateScreenState
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
-                      onPressed: _publishUpdate,
+                      onPressed: _isSubmitting ? null : _publishUpdate,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF075E4D),
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFF0F2F2),
+                        disabledForegroundColor: const Color(0xFF5F6570),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(11),
                         ),
                       ),
-                      child: const Text(
-                        'Publish Update',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Publish Update',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -147,14 +170,42 @@ class _PostFarmProgressUpdateScreenState
     );
   }
 
-  void _publishUpdate() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Update saved locally. It will sync when you are back online.',
-        ),
-      ),
-    );
+  Future<void> _publishUpdate() async {
+    if (_isSubmitting) return;
+
+    final description = _captionController.text.trim();
+    if (description.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an update caption.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final payload = <String, dynamic>{
+        if (widget.projectId != null) 'project_id': widget.projectId,
+        'stage': _selectedStage,
+        'description': description,
+        'has_photo': _photoAttached,
+      };
+
+      await Api.post('/updates', payload);
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Progress update published.')),
+      );
+      Navigator.of(context).maybePop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 }
 
@@ -205,6 +256,7 @@ class _UpdateFormCard extends StatelessWidget {
     required this.captionController,
     required this.captionLength,
     required this.onCaptionChanged,
+    required this.enabled,
   });
 
   final String selectedStage;
@@ -215,6 +267,7 @@ class _UpdateFormCard extends StatelessWidget {
   final TextEditingController captionController;
   final int captionLength;
   final ValueChanged<String> onCaptionChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +298,7 @@ class _UpdateFormCard extends StatelessWidget {
                   child: _StageButton(
                     label: stage,
                     selected: stage == selectedStage,
-                    onTap: () => onStageSelected(stage),
+                    onTap: enabled ? () => onStageSelected(stage) : () {},
                   ),
                 ),
                 if (stage != 'Harvest') const SizedBox(width: 8),
@@ -287,7 +340,7 @@ class _UpdateFormCard extends StatelessWidget {
                     color: Colors.white,
                     shape: const CircleBorder(),
                     child: InkWell(
-                      onTap: onRemovePhoto,
+                      onTap: enabled ? onRemovePhoto : null,
                       customBorder: const CircleBorder(),
                       child: const SizedBox(
                         width: 32,
@@ -327,7 +380,7 @@ class _UpdateFormCard extends StatelessWidget {
                 child: _MediaActionButton(
                   icon: Icons.camera_alt_outlined,
                   label: 'Take Photo',
-                  onPressed: onAddPhoto,
+                  onPressed: enabled ? onAddPhoto : () {},
                 ),
               ),
               const SizedBox(width: 10),
@@ -335,7 +388,7 @@ class _UpdateFormCard extends StatelessWidget {
                 child: _MediaActionButton(
                   icon: Icons.photo_library_outlined,
                   label: 'Gallery',
-                  onPressed: onAddPhoto,
+                  onPressed: enabled ? onAddPhoto : () {},
                 ),
               ),
             ],
@@ -362,6 +415,7 @@ class _UpdateFormCard extends StatelessWidget {
           const SizedBox(height: 7),
           TextField(
             controller: captionController,
+            enabled: enabled,
             maxLength: 240,
             maxLines: 3,
             onChanged: onCaptionChanged,

@@ -1,8 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+
 enum _FundingSource { mtn, orange, card }
 
 extension on _FundingSource {
+  String get apiValue => switch (this) {
+    _FundingSource.mtn => 'mtn_momo',
+    _FundingSource.orange => 'orange_money',
+    _FundingSource.card => 'debit_card',
+  };
+
   String get title => switch (this) {
     _FundingSource.mtn => 'MTN MoMo',
     _FundingSource.orange => 'Orange Money',
@@ -46,6 +54,7 @@ class _WalletDepositScreenState extends State<WalletDepositScreen> {
   final _amountController = TextEditingController(text: '250');
   final _pinController = TextEditingController();
   _FundingSource _selectedSource = _FundingSource.mtn;
+  bool _isSubmitting = false;
 
   int? get _amount => int.tryParse(_amountController.text);
 
@@ -95,7 +104,9 @@ class _WalletDepositScreenState extends State<WalletDepositScreen> {
                       _FundingSourceTile(
                         source: source,
                         selected: source == _selectedSource,
-                        onTap: () => setState(() => _selectedSource = source),
+                        onTap: _isSubmitting
+                            ? () {}
+                            : () => setState(() => _selectedSource = source),
                       ),
                       if (source != _FundingSource.values.last)
                         const SizedBox(height: 12),
@@ -115,22 +126,33 @@ class _WalletDepositScreenState extends State<WalletDepositScreen> {
                   height: 48,
                   child: ElevatedButton(
                     key: const ValueKey('wallet-deposit-submit'),
-                    onPressed: () => _submitDeposit(amount),
+                    onPressed: _isSubmitting ? null : () => _submitDeposit(amount),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF155B35),
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFF0F2F2),
+                      disabledForegroundColor: const Color(0xFF5F6570),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       elevation: 0,
                     ),
-                    child: Text(
-                      'Deposit \$${(amount ?? 0).toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Deposit \$${(amount ?? 0).toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -149,14 +171,49 @@ class _WalletDepositScreenState extends State<WalletDepositScreen> {
     setState(() {});
   }
 
-  void _submitDeposit(int? amount) {
-    final message = amount == null || amount <= 0
-        ? 'Enter a valid deposit amount.'
-        : _pinController.text.length != 4
-        ? 'Enter your 4-digit PIN to continue.'
-        : 'Deposit request is not connected yet.';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _submitDeposit(int? amount) async {
+    if (_isSubmitting) return;
+
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid deposit amount.')),
+      );
+      return;
+    }
+    if (_pinController.text.length != 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter your 4-digit PIN to continue.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await Api.post('/wallet/deposit', <String, dynamic>{
+        'amount': amount,
+        'source': _selectedSource.apiValue,
+        'pin': _pinController.text,
+      });
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _pinController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Deposit of \$${amount.toStringAsFixed(2)} submitted.',
+          ),
+        ),
+      );
+      Navigator.of(context).maybePop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 }
 

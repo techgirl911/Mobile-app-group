@@ -1,8 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+
 enum _PaymentMethod { wallet, mtn, orange }
 
 extension on _PaymentMethod {
+  String get apiValue => switch (this) {
+    _PaymentMethod.wallet => 'wallet',
+    _PaymentMethod.mtn => 'mtn_momo',
+    _PaymentMethod.orange => 'orange_money',
+  };
+
   String get title => switch (this) {
     _PaymentMethod.wallet => 'In-App Wallet',
     _PaymentMethod.mtn => 'MTN MoMo',
@@ -35,9 +43,16 @@ extension on _PaymentMethod {
 }
 
 class PaymentCheckoutScreen extends StatefulWidget {
-  const PaymentCheckoutScreen({super.key, required this.amount});
+  const PaymentCheckoutScreen({
+    super.key,
+    required this.amount,
+    this.projectId,
+    this.projectTitle = 'Mbalmayo Cocoa Expansion',
+  });
 
   final int amount;
+  final int? projectId;
+  final String projectTitle;
 
   @override
   State<PaymentCheckoutScreen> createState() => _PaymentCheckoutScreenState();
@@ -45,6 +60,7 @@ class PaymentCheckoutScreen extends StatefulWidget {
 
 class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
   _PaymentMethod? _selectedMethod;
+  bool _isSubmitting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +112,11 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 ],
               ),
               const SizedBox(height: 20),
-              _InvestmentSummary(amount: widget.amount, shares: shares),
+              _InvestmentSummary(
+                title: widget.projectTitle,
+                amount: widget.amount,
+                shares: shares,
+              ),
               const SizedBox(height: 21),
               const Text(
                 'Select payment method',
@@ -111,7 +131,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
                 _PaymentMethodTile(
                   method: method,
                   selected: method == _selectedMethod,
-                  onTap: () => _selectMethod(method),
+                  onTap: _isSubmitting ? () {} : () => _selectMethod(method),
                 ),
                 if (method != _PaymentMethod.values.last)
                   const SizedBox(height: 12),
@@ -132,16 +152,52 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       builder: (sheetContext) => _PaymentAuthorizationSheet(
         method: method,
         amount: widget.amount,
-        onAuthorize: () {
-          Navigator.of(sheetContext).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Payment authorization is not connected yet.'),
-            ),
-          );
-        },
+        onAuthorize: () => _authorizePayment(sheetContext, method),
       ),
     );
+  }
+
+  Future<void> _authorizePayment(
+    BuildContext sheetContext,
+    _PaymentMethod method,
+  ) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+
+    try {
+      final shares = widget.amount ~/ 50;
+      final payload = <String, dynamic>{
+        if (widget.projectId != null) 'project_id': widget.projectId,
+        'amount': widget.amount,
+        'shares': shares,
+        'payment_method': method.apiValue,
+      };
+
+      await Api.post('/investments', payload);
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (sheetContext.mounted) {
+        Navigator.of(sheetContext).pop();
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Investment of \$${widget.amount.toStringAsFixed(2)} confirmed.',
+          ),
+        ),
+      );
+      Navigator.of(context).maybePop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (sheetContext.mounted) {
+        Navigator.of(sheetContext).pop();
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 }
 
@@ -170,8 +226,13 @@ class _BackButton extends StatelessWidget {
 }
 
 class _InvestmentSummary extends StatelessWidget {
-  const _InvestmentSummary({required this.amount, required this.shares});
+  const _InvestmentSummary({
+    required this.title,
+    required this.amount,
+    required this.shares,
+  });
 
+  final String title;
   final int amount;
   final int shares;
 
@@ -192,7 +253,7 @@ class _InvestmentSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Mbalmayo Cocoa Expansion ($shares shares)',
+                  '$title ($shares shares)',
                   style: const TextStyle(
                     color: Color(0xFF5F6570),
                     fontSize: 12,
@@ -319,7 +380,7 @@ class _PaymentMethodTile extends StatelessWidget {
   }
 }
 
-class _PaymentAuthorizationSheet extends StatelessWidget {
+class _PaymentAuthorizationSheet extends StatefulWidget {
   const _PaymentAuthorizationSheet({
     required this.method,
     required this.amount,
@@ -328,11 +389,19 @@ class _PaymentAuthorizationSheet extends StatelessWidget {
 
   final _PaymentMethod method;
   final int amount;
-  final VoidCallback onAuthorize;
+  final Future<void> Function() onAuthorize;
+
+  @override
+  State<_PaymentAuthorizationSheet> createState() =>
+      _PaymentAuthorizationSheetState();
+}
+
+class _PaymentAuthorizationSheetState extends State<_PaymentAuthorizationSheet> {
+  bool _loading = false;
 
   @override
   Widget build(BuildContext context) {
-    final instruction = switch (method) {
+    final instruction = switch (widget.method) {
       _PaymentMethod.wallet =>
         'Touch the fingerprint sensor or enter your 4-digit\n'
             'PIN to authorize payment from your In-App Wallet.',
@@ -373,16 +442,16 @@ class _PaymentAuthorizationSheet extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                method == _PaymentMethod.wallet
+                widget.method == _PaymentMethod.wallet
                     ? Icons.fingerprint
-                    : method.icon,
+                    : widget.method.icon,
                 color: const Color(0xFF0D5E3C),
                 size: 32,
               ),
             ),
             const SizedBox(height: 19),
             Text(
-              'Confirm \$${amount.toStringAsFixed(2)} Investment',
+              'Confirm \$${widget.amount.toStringAsFixed(2)} Investment',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Color(0xFF17202D),
@@ -418,7 +487,15 @@ class _PaymentAuthorizationSheet extends StatelessWidget {
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
-                onPressed: onAuthorize,
+                onPressed: _loading
+                    ? null
+                    : () async {
+                        setState(() => _loading = true);
+                        await widget.onAuthorize();
+                        if (mounted) {
+                          setState(() => _loading = false);
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF075E4D),
                   foregroundColor: Colors.white,
@@ -427,18 +504,27 @@ class _PaymentAuthorizationSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(11),
                   ),
                 ),
-                child: Text(
-                  'Authorize & Pay \$${amount.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: _loading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        'Authorize & Pay \$${widget.amount.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 5),
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: _loading ? null : () => Navigator.of(context).pop(),
               style: TextButton.styleFrom(
                 foregroundColor: const Color(0xFF5F6570),
                 textStyle: const TextStyle(

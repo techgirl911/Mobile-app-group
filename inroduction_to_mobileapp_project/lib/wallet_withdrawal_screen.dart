@@ -1,8 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_service.dart';
+
 enum _PayoutMethod { mtn, orange, uba }
 
 extension on _PayoutMethod {
+  String get apiValue => switch (this) {
+    _PayoutMethod.mtn => 'mtn_momo',
+    _PayoutMethod.orange => 'orange_money',
+    _PayoutMethod.uba => 'uba_cameroon',
+  };
+
   String get title => switch (this) {
     _PayoutMethod.mtn => 'MTN MoMo',
     _PayoutMethod.orange => 'Orange Money',
@@ -46,6 +54,7 @@ class _WalletWithdrawalScreenState extends State<WalletWithdrawalScreen> {
   final _amountController = TextEditingController(text: '400');
   final _pinController = TextEditingController();
   _PayoutMethod _selectedMethod = _PayoutMethod.mtn;
+  bool _isSubmitting = false;
 
   int? get _amount => int.tryParse(_amountController.text);
 
@@ -94,7 +103,9 @@ class _WalletWithdrawalScreenState extends State<WalletWithdrawalScreen> {
                       _PayoutMethodTile(
                         method: method,
                         selected: method == _selectedMethod,
-                        onTap: () => setState(() => _selectedMethod = method),
+                        onTap: _isSubmitting
+                            ? () {}
+                            : () => setState(() => _selectedMethod = method),
                       ),
                       if (method != _PayoutMethod.values.last)
                         const SizedBox(height: 12),
@@ -114,23 +125,34 @@ class _WalletWithdrawalScreenState extends State<WalletWithdrawalScreen> {
                   height: 48,
                   child: ElevatedButton(
                     key: const ValueKey('wallet-withdraw-submit'),
-                    onPressed: () => _submitWithdrawal(amount),
+                    onPressed: _isSubmitting ? null : () => _submitWithdrawal(amount),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF155B35),
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFF0F2F2),
+                      disabledForegroundColor: const Color(0xFF5F6570),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       elevation: 0,
                     ),
-                    child: Text(
-                      'Confirm & Withdraw '
-                      '\$${(amount ?? 0).toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Confirm & Withdraw '
+                            '\$${(amount ?? 0).toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -143,22 +165,63 @@ class _WalletWithdrawalScreenState extends State<WalletWithdrawalScreen> {
 
   void _setMaxAmount() {
     _amountController.value = const TextEditingValue(
-      text: '1240',
-      selection: TextSelection.collapsed(offset: 4),
+      text: '$_availableBalance',
+      selection: TextSelection.collapsed(offset: '$_availableBalance'.length),
     );
     setState(() {});
   }
 
-  void _submitWithdrawal(int? amount) {
-    final message = amount == null || amount <= 0
-        ? 'Enter a valid withdrawal amount.'
-        : amount > _availableBalance
-        ? 'Amount exceeds your available balance.'
-        : _pinController.text.length != 4
-        ? 'Enter your 4-digit PIN to continue.'
-        : 'Withdrawal request is not connected yet.';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _submitWithdrawal(int? amount) async {
+    if (_isSubmitting) return;
+
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid withdrawal amount.')),
+      );
+      return;
+    }
+    if (amount > _availableBalance) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Amount exceeds your available balance.'),
+        ),
+      );
+      return;
+    }
+    if (_pinController.text.length != 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter your 4-digit PIN to continue.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await Api.post('/wallet/withdraw', <String, dynamic>{
+        'amount': amount,
+        'method': _selectedMethod.apiValue,
+        'pin': _pinController.text,
+      });
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _pinController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Withdrawal of \$${amount.toStringAsFixed(2)} submitted.',
+          ),
+        ),
+      );
+      Navigator.of(context).maybePop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 }
 
@@ -342,10 +405,10 @@ class _WithdrawalAmountCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
+              const Expanded(
                 child: Text(
                   '\$750.00 in Escrow Locked funds are excluded until harvest',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Color(0xFF5F6862),
                     fontSize: 11,
                     height: 1.3,
